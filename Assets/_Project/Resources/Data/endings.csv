@@ -1,0 +1,4 @@
+id,text,background_key
+revenge_death,"敌人反扑，你被杀了。",death_red
+bleed_death,"你因流血而死。",death_gray
+revenge_done,"复仇完成。",victory_gold

@@ -1,0 +1,108 @@
+@startuml
+' Card Narrator - 修正版类图（SOLID 审查后）
+' 决策要点：完全相等多重集匹配 / 触发概率作权重 / 单轮结算 /
+' 效果策略化 / 回合结束自动存档 / 结局共用场景
+' 视觉规则：堆叠时每张卡沿 Y 轴下移露出卡顶名字条（扑克牌式）；
+' 拖拽时仅当前卡 Z 轴抬升、悬空跟随鼠标
+
+' 数据层（纯数据、可序列化）
+struct CardData {
+  + int id
+  + string name
+  + string description
+  + string imagePath
+}
+struct EffectSpec {
+  + string type
+  + string parameter
+}
+struct RecipeData {
+  + List<int> inputCards
+  + List<int> outputCards
+  + int triggerWeight
+  + List<EffectSpec> effects
+}
+
+' 导入层（带校验与错误报告）
+interface IDataParser<T> {
+  + T Parse(raw): T
+}
+class CardCsvParser implements IDataParser
+class RecipeCsvParser implements IDataParser
+class InitialConfigParser implements IDataParser
+class Importer {
+  + LoadCardDB()
+  + LoadRecipeDB()
+  + LoadInitialConfig()
+}
+
+' 棋盘与回合
+class Board {
+  + List<Pile> piles
+  + ConsumePile()
+  + SpawnAt(pile, outputIds)
+}
+class Pile {
+  - Vector2 position
+  - List<Card> cards
+}
+class TurnManager {
+  - int counter
+  + EndTurn()
+}
+class RecipeResolver {
+  + Resolve(board): List<Resolution>
+}
+class SaveManager {
+  + Save(state)
+  + Load()
+}
+
+' 效果层（开闭原则的关键）
+interface IEffect {
+  + Execute(ctx): void
+}
+class SubtitleEffect implements IEffect
+class SoundEffect implements IEffect
+class DeathEffect implements IEffect
+class VictoryEffect implements IEffect
+class EffectRegistry {
+  + Resolve(type): IEffect
+}
+class EffectContext {
+  + board
+  + turn
+  + audioService
+  + endScreenPresenter
+}
+class AudioService {
+  + Play(fileName)
+}
+class EndScreenPresenter {
+  + Show(text, backgroundImage)
+}
+
+' 表现层
+class CardView {
+  + OnDrag()
+  + OnClick()
+}
+class DescriptionPresenter {
+  + Show(text)
+}
+class CameraController {
+  + Move()
+  + Zoom()
+}
+
+TurnManager --> Board
+TurnManager --> RecipeResolver
+TurnManager --> EffectRegistry
+TurnManager --> SaveManager
+EffectRegistry ..> IEffect
+EffectContext --> AudioService
+CardView --> CardData
+CardView ..> DescriptionPresenter
+DeathEffect ..> EndScreenPresenter
+VictoryEffect ..> EndScreenPresenter
+@enduml
