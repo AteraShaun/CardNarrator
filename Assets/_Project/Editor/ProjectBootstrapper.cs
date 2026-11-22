@@ -11,6 +11,9 @@ using CardNarrator.UI;
 
 namespace CardNarrator.Editor
 {
+    // 一次性引导工具（菜单 "Card Narrator/Build All" 或批处理 -executeMethod）：
+    // 生成占位美术与音效 → 导入精灵设置 → 用代码搭三个场景 → 配置构建顺序。
+    // 场景用代码生成而不是手工摆放，是为了随时可一键重建、避免手改漂移。
     public static class ProjectBootstrapper
     {
         [MenuItem("Card Narrator/Build All")]
@@ -198,7 +201,9 @@ namespace CardNarrator.Editor
             var cam = CreateCamera(scene, true, 5.4f);
             CreateEventSystem(scene);
 
-            // 唯一的画布：桌面世界（3000x2000 画布单位，scale 0.01）
+            // 唯一的画布：桌面世界（3000x2000 画布单位，scale 0.01）。
+            // 1 画布单位 = 0.01 世界单位；正交 5.4 时屏幕纵向正好 1080 画布单位，
+            // 所以默认缩放比例下 1 画布单位 ≈ 1 像素，之后的所有尺寸都按"像素"直觉来摆。
             var tableCanvas = CreateCanvas(scene, "TableCanvas", RenderMode.WorldSpace, new Vector2(3000f, 2000f), 0.01f);
             tableCanvas.worldCamera = cam;
 
@@ -211,7 +216,7 @@ namespace CardNarrator.Editor
             tableBgRt.offsetMax = Vector2.zero;
             tableBg.raycastTarget = false;
 
-            // 卡牌容器
+            // 卡牌容器（GameController 往里动态生成卡牌视图）
             var cardRoot = NewGo("Cards", tableCanvas.transform, typeof(RectTransform));
             var cardRootRt = (RectTransform)cardRoot.transform;
             cardRootRt.anchorMin = cardRootRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -226,7 +231,8 @@ namespace CardNarrator.Editor
             subRt.offsetMin = Vector2.zero;
             subRt.offsetMax = Vector2.zero;
 
-            // 描述面板的全桌拦截层（位于面板与怀表下方，默认关闭）
+            // 描述面板的全桌拦截层（位于面板与怀表下方，默认关闭）：
+            // 面板打开时挡住所有卡牌点击，点桌面任意处即收起。
             var blocker = NewGo("PanelBlocker", tableCanvas.transform, typeof(RectTransform), typeof(Image), typeof(Button));
             var blockerRt = (RectTransform)blocker.transform;
             blockerRt.anchorMin = Vector2.zero;
@@ -248,7 +254,7 @@ namespace CardNarrator.Editor
             var body = CreateText(panel.transform, "", 26, new Vector2(0f, -30f), new Vector2(440f, 230f), TextAnchor.UpperLeft, new Color(0.18f, 0.14f, 0.10f));
             panel.SetActive(false);
 
-            // 怀表回合结束按钮（桌上的物件）
+            // 怀表回合结束按钮（桌上的物件，默认视角右下角可见）
             var turnGo = NewGo("TurnButton", tableCanvas.transform, typeof(RectTransform), typeof(Image), typeof(Button));
             var turnRt = (RectTransform)turnGo.transform;
             turnRt.anchorMin = turnRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -258,10 +264,10 @@ namespace CardNarrator.Editor
             var turnBtn = turnGo.GetComponent<Button>();
             CreateText(turnGo.transform, "回合结束", 30, new Vector2(0f, -112f), new Vector2(300f, 50f), TextAnchor.MiddleCenter, new Color(0.20f, 0.15f, 0.08f));
 
-            // 回合数（桌上的字牌，左下）
+            // 回合数（桌上的字牌，默认视角左下角可见）
             var turnText = CreateText(tableCanvas.transform, "回合 1", 32, new Vector2(-900f, -430f), new Vector2(360f, 60f), TextAnchor.MiddleLeft, new Color(0.85f, 0.80f, 0.68f));
 
-            // 数据错误提示（桌面中央）
+            // 数据错误提示（桌面中央，仅在 CSV 配置出错时显示）
             var errorGo = NewGo("ErrorText", tableCanvas.transform, typeof(RectTransform), typeof(Text));
             var errorRt = (RectTransform)errorGo.transform;
             errorRt.anchorMin = errorRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -335,6 +341,7 @@ namespace CardNarrator.Editor
 
         static void SetBuildSettings()
         {
+            // 场景顺序 = 启动顺序：主菜单 → 游戏 → 结局
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene("Assets/Scenes/MainMenu.unity", true),

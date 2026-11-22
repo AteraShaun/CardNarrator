@@ -4,6 +4,8 @@ using UnityEngine;
 
 namespace CardNarrator.Editor
 {
+    // 占位音效合成：直接按采样生成 16 位单声道 WAV。
+    // shot=噪声枪声 / flip=短噪声 / bell=双频钟声 / chime=三音上行 / drone=低频嗡鸣。
     public static class AudioGenerator
     {
         const int SampleRate = 44100;
@@ -100,6 +102,7 @@ namespace CardNarrator.Editor
 
         static byte[] EncodeWav(float[] samples)
         {
+            // 标准 RIFF/WAVE 头 + PCM 数据
             using var ms = new MemoryStream();
             using var bw = new BinaryWriter(ms);
             bw.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));

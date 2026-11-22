@@ -5,6 +5,8 @@ using CardNarrator.Core;
 
 namespace CardNarrator.UI
 {
+    // 结局场景：按 SceneTransfer.EndingId 查 endings.csv，
+    // 显示对应文本与背景图，提供重新开始 / 返回主菜单。
     public class EndScreenController : MonoBehaviour
     {
         public TextAsset EndingsCsv;

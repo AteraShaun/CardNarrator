@@ -1,0 +1,195 @@
+@startuml
+title Card Narrator - 当前实现类图
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+hide circle
+
+package "CardNarrator.Core（纯逻辑，可单测）" {
+  class CardData {
+    +int Id
+    +string Name / Image / Description
+  }
+  class EffectSpec {
+    +string Type
+    +string Parameter
+  }
+  class RecipeData {
+    +List<int> Inputs / Outputs
+    +int Probability
+    +List<EffectSpec> Effects
+  }
+  class EndingData {
+    +string Id / Text / BackgroundKey
+  }
+  class Pile {
+    +Vector2 Position
+    +List<int> CardIds
+    +bool MatchesRecipe(recipe)
+  }
+  class PileLayout {
+    {static} +float NameStripHeight = 54
+    {static} +Vector2 GetCardPosition(pile, index)
+  }
+  class Board {
+    +IReadOnlyList<Pile> Piles
+    +event Action Changed
+    +bool MoveTopCard(from, to)
+    +void ConsumePile(i) / SpawnStackAt(pos, ids)
+  }
+  interface IRandom
+  class UnityRandomAdapter
+  class Resolution
+  class RecipeResolver {
+    {static} +List<Resolution> Resolve(piles, recipes, random)
+  }
+  interface IEffect
+  interface IEffectRegistry
+  class EffectRegistry
+  class EffectContext {
+    +Board Board
+    +int TurnNumber
+    +Action<string> SubtitleSink / SoundSink / EndingSink
+  }
+  class SubtitleEffect
+  class SoundEffect
+  class DeathEffect
+  class VictoryEffect
+  enum TurnEventType
+  class TurnEvent
+  class TurnManager {
+    +int TurnNumber
+    +List<TurnEvent> LastEvents
+    +void EndTurn()
+  }
+  class SaveData
+  class PileState
+  class SaveManager {
+    +bool Exists
+    +void Save(Load / Delete)
+  }
+  class Csv {
+    {static} +List<CsvRow> ParseAll(text)
+    {static} +string[] ParseLine(line)
+  }
+  class CardCsvParser
+  class RecipeCsvParser
+  class InitialConfigParser
+  class EndingsCsvParser
+  class GameDatabase {
+    +Dictionary<int,CardData> Cards
+    +List<RecipeData> Recipes
+    +List<int> InitialCards
+    +Dictionary<string,EndingData> Endings
+    +void Validate()
+    {static} +GameDatabase Load(...)
+  }
+  class ImportException
+}
+
+package "CardNarrator.UI（表现与场景）" {
+  class GameController {
+    +bool InputEnabled
+    +void OnCardDropped(view, localPos)
+    -void RefreshViews()
+    -IEnumerator EndTurnRoutine()
+  }
+  class CardView {
+    -RectTransform _rt
+    -float _dragDistance
+    +void UpdatePosition()
+    +bool IsTopCard()
+    +void OnBeginDrag / OnDrag / OnEndDrag
+    +void OnPointerClick
+  }
+  class DescriptionPresenter {
+    +void Show(card, anchorPosition)
+    +void Hide()
+  }
+  class SubtitlePresenter {
+    +void Show(text)
+  }
+  class AudioService
+  class CameraController
+  class MainMenuController
+  class EndScreenController
+  class SceneTransfer {
+    {static} +bool ContinueFromSave
+    {static} +string EndingId
+  }
+  class FontService
+}
+
+package "CardNarrator.Editor（编辑器工具）" {
+  class ProjectBootstrapper {
+    {static} +void BuildAll()
+    -CreateMainMenuScene / CreateGameScene / CreateEndScene
+  }
+  class ArtGenerator {
+    {static} +void GenerateAll()
+  }
+  class AudioGenerator {
+    {static} +void GenerateAll()
+  }
+}
+
+' 组装关系
+GameController *-- GameDatabase
+GameController *-- Board
+GameController *-- TurnManager
+GameController *-- SaveManager
+GameController --> CardView : 创建与刷新
+GameController --> DescriptionPresenter
+GameController --> SubtitlePresenter
+GameController --> AudioService
+
+Board o-- Pile
+Board ..> PileLayout
+CardView ..> Board : 只读位置与模型
+CardView ..> PileLayout
+CardView --> CardData
+CardView ..> GameController : 拖拽放置/描述请求
+CardView ..> DescriptionPresenter
+
+TurnManager --> Board
+TurnManager --> RecipeResolver
+TurnManager --> IEffectRegistry
+TurnManager --> EffectContext
+TurnManager ..> IRandom
+RecipeResolver ..> IRandom
+UnityRandomAdapter ..|> IRandom
+EffectRegistry ..|> IEffectRegistry
+SubtitleEffect ..|> IEffect
+SoundEffect ..|> IEffect
+DeathEffect ..|> IEffect
+VictoryEffect ..|> IEffect
+EffectContext --> Board
+RecipeResolver --> Resolution
+RecipeResolver ..> RecipeData
+Pile ..> RecipeData : MatchesRecipe
+TurnManager --> TurnEvent
+TurnEvent --> TurnEventType
+
+GameDatabase --> CardCsvParser
+GameDatabase --> RecipeCsvParser
+GameDatabase --> InitialConfigParser
+GameDatabase --> EndingsCsvParser
+CardCsvParser ..> Csv
+RecipeCsvParser ..> Csv
+InitialConfigParser ..> Csv
+EndingsCsvParser ..> Csv
+CardCsvParser ..> ImportException
+RecipeCsvParser ..> ImportException
+
+SaveManager --> SaveData
+SaveData o-- PileState
+
+ProjectBootstrapper --> GameController : 场景装配
+ProjectBootstrapper --> MainMenuController
+ProjectBootstrapper --> EndScreenController
+ProjectBootstrapper ..> ArtGenerator
+ProjectBootstrapper ..> AudioGenerator
+MainMenuController ..> SaveManager
+MainMenuController ..> SceneTransfer
+EndScreenController ..> SceneTransfer
+EndScreenController ..> EndingsCsvParser
+@enduml

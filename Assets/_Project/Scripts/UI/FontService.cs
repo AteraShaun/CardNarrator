@@ -3,6 +3,8 @@ using UnityEngine.UI;
 
 namespace CardNarrator.UI
 {
+    // 中文字体方案：运行时从 Windows 系统字体创建动态字体（雅黑/黑体），
+    // 避免依赖 TMP 资源包；纯 PC 目标下简单可靠。
     public static class FontService
     {
         static Font _font;

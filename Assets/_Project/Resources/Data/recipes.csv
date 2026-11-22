@@ -1,5 +1,5 @@
 input,output,probability,effects
-"0 1","2 3",100,"sound shot.wav"
+"0 1","0 2 3",100,"sound shot.wav"
 1,null,8,"death revenge_death"
 3,null,10,"death bleed_death"
 "3 4",4,100,

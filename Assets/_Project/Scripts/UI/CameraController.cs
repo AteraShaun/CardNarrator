@@ -2,18 +2,41 @@ using UnityEngine;
 
 namespace CardNarrator.UI
 {
+    // 相机：稍稍倾斜俯视桌面的透视相机，位于桌面 y 方向的下方（-y 侧）向 +y 俯瞰，
+    // 桌面的"远端"落在屏幕上方，符合自然的桌游视角。
+    // 正交投影拍不出卡牌 z 抬升的悬浮感，因此运行时把相机转为透视：
+    // 缩放 = 改变相机高度（越贴近桌面看得越近），中键拖动平移，视线落点夹在桌面范围内。
     [RequireComponent(typeof(Camera))]
     public class CameraController : MonoBehaviour
     {
-        public float MinZoom = 3f;
-        public float MaxZoom = 8f;
-        public Vector2 BoundsHalf = new Vector2(15f, 10f);
+        // 俯角（相对水平面的角度，始终为正）：数值越接近 90 桌面越平，
+        // 但屏幕远端会露出桌面之外；数值越小桌面越陡但更满屏。56 是平衡点，可按手感微调。
+        public float TiltAngle = 25f;
+        public float FieldOfView = 24f;
+        public float MinHeight = 6f;      // 相机离桌面最近 = 最大放大
+        public float MaxHeight = 14f;     // 相机离桌面最远 = 最大缩小
+        public float StartHeight = 10.5f; // 初始高度，视野与之前正交相机接近
+        public float ZoomStep = 1.2f;     // 每格滚轮改变的高度
+        public Vector2 BoundsHalf = new Vector2(15f, 10f); // 桌面范围一半（世界单位）
 
         Camera _cam;
         bool _panning;
         Vector3 _lastMouse;
+        Vector2 _target;   // 视线落在桌面上的点（平移围绕它进行）
+        float _height;     // 当前相机高度（即缩放状态）
 
-        void Awake() => _cam = GetComponent<Camera>();
+        void Awake()
+        {
+            _cam = GetComponent<Camera>();
+            // 场景里配的是正交相机（拍不出悬浮），运行时统一转为透视俯视
+            _cam.orthographic = false;
+            _cam.fieldOfView = FieldOfView;
+            _cam.nearClipPlane = 0.3f;
+            _cam.farClipPlane = 200f;
+            _target = new Vector2(transform.position.x, transform.position.y);
+            _height = StartHeight;
+            ApplyTransform();
+        }
 
         void Update()
         {
@@ -25,8 +48,9 @@ namespace CardNarrator.UI
         {
             float scroll = Input.mouseScrollDelta.y;
             if (Mathf.Abs(scroll) < 0.001f) return;
-            _cam.orthographicSize = Mathf.Clamp(_cam.orthographicSize - scroll * 0.8f, MinZoom, MaxZoom);
-            ClampPosition();
+            // 缩放 = 抬高/降低相机高度：越低看得越近（放大），越高看得越广（缩小）
+            _height = Mathf.Clamp(_height - scroll * ZoomStep, MinHeight, MaxHeight);
+            ApplyTransform();
         }
 
         void HandlePan()
@@ -36,23 +60,31 @@ namespace CardNarrator.UI
             if (!_panning) return;
             Vector3 delta = Input.mousePosition - _lastMouse;
             _lastMouse = Input.mousePosition;
-            float worldPerPixel = (2f * _cam.orthographicSize) / Screen.height;
-            transform.position -= new Vector3(delta.x * worldPerPixel, delta.y * worldPerPixel, 0f);
-            ClampPosition();
+            // 抓桌拖动：把鼠标像素位移换算成桌面世界位移（随高度变化，近似值）
+            float worldPerPixel =
+                (2f * _height * Mathf.Tan(_cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) / Screen.height;
+            _target -= new Vector2(delta.x * worldPerPixel, delta.y * worldPerPixel);
+            ClampTarget();
+            ApplyTransform();
         }
 
-        void ClampPosition()
+        void ClampTarget()
         {
-            float halfH = _cam.orthographicSize;
-            float halfW = halfH * _cam.aspect;
-            float minX = Mathf.Min(-BoundsHalf.x + halfW, BoundsHalf.x - halfW);
-            float maxX = Mathf.Max(-BoundsHalf.x + halfW, BoundsHalf.x - halfW);
-            float minY = Mathf.Min(-BoundsHalf.y + halfH, BoundsHalf.y - halfH);
-            float maxY = Mathf.Max(-BoundsHalf.y + halfH, BoundsHalf.y - halfH);
-            var p = transform.position;
-            p.x = Mathf.Clamp(p.x, minX, maxX);
-            p.y = Mathf.Clamp(p.y, minY, maxY);
-            transform.position = p;
+            _target.x = Mathf.Clamp(_target.x, -BoundsHalf.x, BoundsHalf.x);
+            _target.y = Mathf.Clamp(_target.y, -BoundsHalf.y, BoundsHalf.y);
+        }
+
+        // 由"视线落点 + 高度 + 俯角"反推相机位姿：
+        // 相机放在桌面 y 方向下方（-y 侧）、按俯角后撤，旋转取负使视线朝 +y 俯视，
+        // 保证视线正好穿过桌面上的落点
+        void ApplyTransform()
+        {
+            float pitch = TiltAngle * Mathf.Deg2Rad;
+            transform.rotation = Quaternion.Euler(-TiltAngle, 0f, 0f);
+            transform.position = new Vector3(
+                _target.x,
+                _target.y - _height,
+                -_height / Mathf.Tan(pitch));
         }
     }
 }

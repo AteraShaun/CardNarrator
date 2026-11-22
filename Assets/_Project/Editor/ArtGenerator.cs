@@ -4,6 +4,8 @@ using UnityEngine;
 
 namespace CardNarrator.Editor
 {
+    // 程序化占位美术：直接用像素循环画几何形状（矩形/圆/椭圆/三角形/粗线），
+    // 不依赖任何外部图片。生成到 Resources/Generated，将来可被真实素材整体替换。
     public static class ArtGenerator
     {
         public const string ArtDir = "Assets/_Project/Resources/Generated";
@@ -162,6 +164,7 @@ namespace CardNarrator.Editor
         {
             int w = 1920, h = 1080;
             var t = NewTex(w, h);
+            // 从上到下的木板渐变 + 板缝 + 噪点
             var top = new Color(0.20f, 0.13f, 0.08f);
             var bottom = new Color(0.10f, 0.07f, 0.045f);
             for (int y = 0; y < h; y++)
@@ -173,6 +176,7 @@ namespace CardNarrator.Editor
             for (int y = 0; y < h; y += 108)
                 for (int x = 0; x < w; x++) t.SetPixel(x, y, seam);
             AddNoise(t, 0.10f);
+            // 桌面摆件：一张摊开的地图（右侧）和一本笔记本（左侧）
             int mx = w - 560, my = h - 420;
             FillRect(t, mx, my, mx + 440, my + 320, new Color(0.20f, 0.15f, 0.10f));
             FillRect(t, mx + 14, my + 14, mx + 426, my + 306, new Color(0.47f, 0.39f, 0.27f));
@@ -187,6 +191,7 @@ namespace CardNarrator.Editor
             FillRect(t, nx + 34, ny + 34, nx + 316, ny + 306, new Color(0.86f, 0.80f, 0.66f));
             for (int i = 0; i < 9; i++)
                 DrawLine(t, nx + 46, ny + 64 + i * 28, nx + 304, ny + 64 + i * 28, 2, new Color(0.60f, 0.54f, 0.42f));
+            // 烛光（右上角暖色光斑）
             FillCircle(t, 1690, 150, 200, new Color(0.28f, 0.17f, 0.07f));
             FillCircle(t, 1690, 150, 100, new Color(0.44f, 0.31f, 0.11f));
             FillCircle(t, 1690, 150, 40, new Color(0.90f, 0.75f, 0.32f));
@@ -199,6 +204,7 @@ namespace CardNarrator.Editor
         {
             int w = 360, h = 540, radius = 28;
             var t = NewTex(w, h);
+            // 圆角卡框：顶部 108px 是亮色名字条，其余是羊皮纸底色，边缘描深色
             var paper = new Color(0.82f, 0.75f, 0.58f);
             var border = new Color(0.10f, 0.075f, 0.05f);
             var strip = new Color(0.93f, 0.88f, 0.72f);
@@ -225,6 +231,7 @@ namespace CardNarrator.Editor
         {
             int s = 256;
             var t = NewTex(s, s);
+            // 每张卡一个极简剪影图标，按 id 硬编码形状
             var dark = new Color(0.12f, 0.09f, 0.06f);
             var light = new Color(0.85f, 0.80f, 0.66f);
             var accent = new Color(0.55f, 0.16f, 0.12f);
@@ -329,6 +336,7 @@ namespace CardNarrator.Editor
         {
             int w = 1920, h = 1080;
             var t = NewTex(w, h);
+            // 结局背景：竖向渐变 + 中心光晕 + 强暗角，三套配色对应两种死亡与胜利
             for (int y = 0; y < h; y++)
             {
                 var c = Color.Lerp(top, bottom, y / (float)h);

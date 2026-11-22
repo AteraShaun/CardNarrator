@@ -4,6 +4,8 @@ using CardNarrator.Core;
 
 namespace CardNarrator.UI
 {
+    // 翻开的笔记本：显示被点击卡牌的描述。面板是桌面上的物件，
+    // 会贴到被点击卡牌右侧，并夹在桌面范围内。
     public class DescriptionPresenter : MonoBehaviour
     {
         public GameObject Panel;
@@ -16,6 +18,7 @@ namespace CardNarrator.UI
             if (Panel == null) return;
             Title.text = card.Name;
             Body.text = card.Description;
+            // 面板中心放在卡牌右下方 360 处，再夹在桌面 (3000x2000) 范围内
             var rt = (RectTransform)Panel.transform;
             rt.anchoredPosition = new Vector2(
                 Mathf.Clamp(anchorPosition.x + 360f, -1220f, 1220f),
@@ -26,6 +29,7 @@ namespace CardNarrator.UI
 
         public void Hide()
         {
+            // 点击桌面任意处（拦截层）或结束回合时收起
             if (Panel != null) Panel.SetActive(false);
             if (Blocker != null) Blocker.SetActive(false);
         }

@@ -4,6 +4,7 @@ using UnityEngine.UI;
 
 namespace CardNarrator.UI
 {
+    // 字幕效果：在桌面上随机位置浮出一行字，几秒后淡出（可同时叠多条）
     public class SubtitlePresenter : MonoBehaviour
     {
         public RectTransform Container;
@@ -17,6 +18,7 @@ namespace CardNarrator.UI
             go.transform.SetParent(Container, false);
             var rt = (RectTransform)go.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            // 桌面坐标范围约 ±1100 x ±650，字幕是"浮在桌上的字"，随相机缩放
             rt.anchoredPosition = new Vector2(Random.Range(-1100f, 1100f), Random.Range(-650f, 650f));
             rt.sizeDelta = new Vector2(900f, 80f);
             var textComp = go.GetComponent<Text>();

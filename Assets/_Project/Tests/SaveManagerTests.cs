@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
@@ -25,18 +26,40 @@ namespace CardNarrator.Core.Tests
         public void SaveLoadRoundTrip()
         {
             var manager = new SaveManager(_path);
+            var cards = new List<PileCard>
+            {
+                new PileCard(0, new Vector2(3.5f, -4.25f)),
+                new PileCard(1, new Vector2(3.5f, -58.25f))
+            };
             var data = new SaveData { turnNumber = 7 };
-            data.piles.Add(new PileState(new Vector2(3.5f, -4.25f), new[] { 0, 1, 2 }));
+            data.piles.Add(new PileState(cards));
             manager.Save(data);
-            Assert.IsTrue(manager.Exists);
+            Assert.IsTrue(manager.IsValid());
             var loaded = manager.Load();
             Assert.AreEqual(7, loaded.turnNumber);
             Assert.AreEqual(1, loaded.piles.Count);
-            Assert.AreEqual(3.5f, loaded.piles[0].x, 0.0001f);
-            Assert.AreEqual(-4.25f, loaded.piles[0].y, 0.0001f);
-            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, loaded.piles[0].ids);
+            CollectionAssert.AreEqual(new List<int> { 0, 1 }, loaded.piles[0].ids);
+            Assert.AreEqual(new Vector2(3.5f, -4.25f), loaded.piles[0].positions[0]);
+            Assert.AreEqual(new Vector2(3.5f, -58.25f), loaded.piles[0].positions[1]);
             manager.Delete();
             Assert.IsFalse(manager.Exists);
+        }
+
+        [Test]
+        public void LegacySaveWithoutPositionsIsInvalidated()
+        {
+            var manager = new SaveManager(_path);
+            // 旧格式：只有 ids、没有逐卡位置
+            File.WriteAllText(_path, "{\"turnNumber\":2,\"piles\":[{\"ids\":[0,1],\"positions\":[]}]}");
+            Assert.IsFalse(manager.IsValid());
+            Assert.IsNull(manager.Load());
+            Assert.IsFalse(manager.Exists); // Load 顺带删除旧档
+        }
+
+        [Test]
+        public void IsValidFalseWhenNoFile()
+        {
+            Assert.IsFalse(new SaveManager(_path).IsValid());
         }
     }
 }

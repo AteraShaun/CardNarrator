@@ -40,16 +40,19 @@ namespace CardNarrator.Core
             if (Resolving) return;
             Resolving = true;
             LastEvents.Clear();
+            // 1. 对当前桌面一次性决议——本回合产出的新卡不会再次参与匹配
             var resolutions = RecipeResolver.Resolve(Board.Piles, Recipes, _random);
             foreach (var res in resolutions)
             {
                 var pile = Board.GetPile(res.PileIndex);
+                // 2. 每个决议独立掷骰；失败则牌堆原样保留，下回合还能再试
                 bool success = _random.Range(0, 100) < res.Recipe.Probability;
                 if (!success)
                 {
                     LastEvents.Add(new TurnEvent { Type = TurnEventType.Failed, PileIndex = res.PileIndex });
                     continue;
                 }
+                // 3. 成功：消耗原堆 → 在原位置生成输出堆 → 依次触发效果
                 LastEvents.Add(new TurnEvent { Type = TurnEventType.Consumed, PileIndex = res.PileIndex });
                 Board.ConsumePile(res.PileIndex);
                 if (res.Recipe.Outputs.Count > 0)

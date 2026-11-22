@@ -51,7 +51,7 @@ namespace CardNarrator.Core.Tests
             var (manager, subtitles, _) = Make(board, R(100, new[] { 0 }, new[] { 1, 2 }, spec), new SequenceRandom(0), new SubtitleEffect());
             manager.EndTurn();
             Assert.AreEqual(1, board.Piles.Count);
-            CollectionAssert.AreEqual(new[] { 1, 2 }, board.Piles[0].CardIds);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, board.Piles[0].Ids);
             Assert.AreEqual(new Vector2(10f, 20f), board.Piles[0].Position);
             Assert.AreEqual(2, manager.TurnNumber);
             Assert.AreEqual(3, manager.LastEvents.Count);
@@ -69,7 +69,7 @@ namespace CardNarrator.Core.Tests
             var (manager, _, _) = Make(board, R(10, new[] { 7 }, new int[0]), new SequenceRandom(50), new SubtitleEffect());
             manager.EndTurn();
             Assert.AreEqual(1, board.Piles.Count);
-            CollectionAssert.AreEqual(new[] { 7 }, board.Piles[0].CardIds);
+            CollectionAssert.AreEqual(new[] { 7 }, board.Piles[0].Ids);
             Assert.AreEqual(1, manager.LastEvents.Count);
             Assert.AreEqual(TurnEventType.Failed, manager.LastEvents[0].Type);
             Assert.AreEqual(2, manager.TurnNumber);

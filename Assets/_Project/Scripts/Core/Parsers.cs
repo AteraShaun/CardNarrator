@@ -151,6 +151,8 @@ namespace CardNarrator.Core
 
         public void Validate()
         {
+            // 交叉校验：配方引用的卡牌/结局必须存在，效果类型必须已知。
+            // 错误信息都带 CSV 行号，手写表格配错时能直接定位。
             foreach (var r in Recipes)
             {
                 foreach (var id in r.Inputs) RequireCard(id, r.SourceLine, "输入");

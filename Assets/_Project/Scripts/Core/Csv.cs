@@ -36,6 +36,7 @@ namespace CardNarrator.Core
             var fields = new List<string>();
             var current = new StringBuilder();
             bool inQuotes = false;
+            // 手工 CSV 解析：逗号分列，双引号内允许出现逗号（"" 表示转义的引号）
             for (int i = 0; i < line.Length; i++)
             {
                 char c = line[i];

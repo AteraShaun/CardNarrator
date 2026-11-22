@@ -5,6 +5,7 @@ using CardNarrator.Core;
 
 namespace CardNarrator.UI
 {
+    // 主菜单：继续（有存档才可点）/ 新游戏（清存档）/ 退出
     public class MainMenuController : MonoBehaviour
     {
         public Button ContinueButton;
@@ -16,7 +17,7 @@ namespace CardNarrator.UI
             FontService.ApplyToScene();
             if (ContinueButton != null)
             {
-                ContinueButton.interactable = SaveManager.Default().Exists;
+                ContinueButton.interactable = SaveManager.Default().IsValid();
                 ContinueButton.onClick.AddListener(() =>
                 {
                     SceneTransfer.ContinueFromSave = true;

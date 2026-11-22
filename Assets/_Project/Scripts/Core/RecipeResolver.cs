@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 namespace CardNarrator.Core
 {
+    // 随机源抽象：游戏里用 UnityRandomAdapter，测试注入固定序列可重复验证
     public interface IRandom
     {
         int Range(int minInclusive, int maxExclusive);
@@ -21,10 +22,14 @@ namespace CardNarrator.Core
 
     public static class RecipeResolver
     {
+        // 一回合的"匹配决议"：找出每个牌堆命中的配方。
+        // 规则：多重集完全相等（顺序无关、多一少一都不算）；
+        // 同堆命中多条时，以各自触发概率为权重选一条。
         public static List<Resolution> Resolve(
             IReadOnlyList<Pile> piles, IReadOnlyList<RecipeData> recipes, IRandom random)
         {
             var result = new List<Resolution>();
+            // 决议只收集不执行：消耗与生成统一交给 TurnManager，保证单轮不连锁
             for (int i = 0; i < piles.Count; i++)
             {
                 var matches = new List<RecipeData>();
@@ -36,6 +41,7 @@ namespace CardNarrator.Core
                 if (matches.Count == 1) chosen = matches[0];
                 else
                 {
+                    // 轮盘选择；全部概率为 0 时退化为均匀随机，避免死路
                     int total = 0;
                     foreach (var m in matches) total += m.Probability;
                     if (total <= 0)
