@@ -4,7 +4,8 @@ using UnityEngine;
 namespace CardNarrator.Core
 {
     // 落点裁决：纯函数，不碰棋盘状态，便于单元测试。
-    // 优先级：其他堆吸附 > 自身堆取消 > 桌面成堆 > 弹回。
+    // 优先级：其他堆吸附 > 放回原位取消 > 桌面成堆 > 弹回。
+    // 只有把卡放回"抓起来时的那一点"才算取消；小幅拖动一律视为有效落点。
     public enum DropAction { StackOntoPile, NewPile, Reject }
 
     public struct DropDecision
@@ -18,6 +19,8 @@ namespace CardNarrator.Core
     {
         // 落点距某堆堆顶卡小于该距离即吸附入堆
         public const float SnapRadius = 150f;
+        // 放回被抓卡原位置附近（此半径内）才视为取消还原
+        public const float CancelRadius = 20f;
 
         public static DropDecision Resolve(
             IReadOnlyList<Pile> piles, int fromPile, int fromIndex,
@@ -35,9 +38,10 @@ namespace CardNarrator.Core
             if (best >= 0)
                 return new DropDecision { Action = DropAction.StackOntoPile, TargetPile = best };
 
-            // 2. 拖回自己堆附近 = 取消，还原（不被上一步覆盖，因为其他堆优先）
-            float selfD = Vector2.Distance(piles[fromPile].TopPosition, dropPoint);
-            if (selfD < SnapRadius)
+            // 2. 只有放回被抓卡的原位置附近才取消还原（其他堆吸附优先于本判定）
+            var original = piles[fromPile].Cards[fromIndex].Position;
+            float selfD = Vector2.Distance(original, dropPoint);
+            if (selfD < CancelRadius)
                 return new DropDecision { Action = DropAction.Reject };
 
             // 3. 桌面范围内 → 落成新堆（锚点夹取进范围）

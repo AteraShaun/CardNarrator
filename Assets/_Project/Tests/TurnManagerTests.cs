@@ -30,16 +30,17 @@ namespace CardNarrator.Core.Tests
             };
         }
 
-        static (TurnManager manager, List<string> subtitles, List<string> endings) Make(
+        static (TurnManager manager, List<string> subtitles, List<Vector2?> origins, List<string> endings) Make(
             Board board, RecipeData recipe, IRandom random, IEffect effect)
         {
             var registry = new FakeRegistry { Effect = effect };
             var manager = new TurnManager(board, new List<RecipeData> { recipe }, random, registry);
             var subtitles = new List<string>();
+            var origins = new List<Vector2?>();
             var endings = new List<string>();
-            manager.Context.SubtitleSink = subtitles.Add;
+            manager.Context.SubtitleSink = (text, origin) => { subtitles.Add(text); origins.Add(origin); };
             manager.Context.EndingSink = endings.Add;
-            return (manager, subtitles, endings);
+            return (manager, subtitles, origins, endings);
         }
 
         [Test]
@@ -48,7 +49,7 @@ namespace CardNarrator.Core.Tests
             var board = new Board();
             board.AddPile(new Pile(new Vector2(10f, 20f), new[] { 0 }));
             var spec = new EffectSpec { Type = "subtitle", Parameter = "hello" };
-            var (manager, subtitles, _) = Make(board, R(100, new[] { 0 }, new[] { 1, 2 }, spec), new SequenceRandom(0), new SubtitleEffect());
+            var (manager, subtitles, origins, _) = Make(board, R(100, new[] { 0 }, new[] { 1, 2 }, spec), new SequenceRandom(0), new SubtitleEffect());
             manager.EndTurn();
             Assert.AreEqual(1, board.Piles.Count);
             CollectionAssert.AreEqual(new[] { 1, 2 }, board.Piles[0].Ids);
@@ -59,6 +60,7 @@ namespace CardNarrator.Core.Tests
             Assert.AreEqual(TurnEventType.Spawned, manager.LastEvents[1].Type);
             Assert.AreEqual(TurnEventType.Effect, manager.LastEvents[2].Type);
             CollectionAssert.AreEqual(new[] { "hello" }, subtitles);
+            CollectionAssert.AreEqual(new Vector2?[] { new Vector2(10f, 20f) }, origins);
         }
 
         [Test]
@@ -66,7 +68,7 @@ namespace CardNarrator.Core.Tests
         {
             var board = new Board();
             board.AddPile(new Pile(new Vector2(3f, 4f), new[] { 7 }));
-            var (manager, _, _) = Make(board, R(10, new[] { 7 }, new int[0]), new SequenceRandom(50), new SubtitleEffect());
+            var (manager, _, _, _) = Make(board, R(10, new[] { 7 }, new int[0]), new SequenceRandom(50), new SubtitleEffect());
             manager.EndTurn();
             Assert.AreEqual(1, board.Piles.Count);
             CollectionAssert.AreEqual(new[] { 7 }, board.Piles[0].Ids);
@@ -80,7 +82,7 @@ namespace CardNarrator.Core.Tests
         {
             var board = new Board();
             board.AddPile(new Pile(Vector2.zero, new[] { 0 }));
-            var (manager, _, _) = Make(board, R(100, new[] { 0 }, new[] { 0 }), new SequenceRandom(0), new RecordingEffect());
+            var (manager, _, _, _) = Make(board, R(100, new[] { 0 }, new[] { 0 }), new SequenceRandom(0), new RecordingEffect());
             manager.EndTurn();
             int consumed = 0;
             foreach (var ev in manager.LastEvents)
@@ -98,10 +100,61 @@ namespace CardNarrator.Core.Tests
                 board.AddPile(new Pile(Vector2.zero, new[] { 5 }));
                 var spec = new EffectSpec { Type = type, Parameter = "end_" + type };
                 var effect = type == "death" ? (IEffect)new DeathEffect() : new VictoryEffect();
-                var (manager, _, endings) = Make(board, R(100, new[] { 5 }, new int[0], spec), new SequenceRandom(0), effect);
+                var (manager, _, _, endings) = Make(board, R(100, new[] { 5 }, new int[0], spec), new SequenceRandom(0), effect);
                 manager.EndTurn();
                 CollectionAssert.AreEqual(new[] { "end_" + type }, endings);
             }
+        }
+
+        [Test]
+        public void MultipleResolutionsConsumeCorrectPilesChanceFirst()
+        {
+            // 复现"手枪+敌人却合出机会+真相"：机会@0 先成功、手枪敌人@1 后成功，
+            // 旧实现会让第二条决议误食第一条刚生成的产出堆
+            var board = new Board();
+            var chance = new Pile(new Vector2(100f, 0f), new[] { 5 });
+            var gunEnemy = new Pile(new Vector2(-100f, 0f), new[] { 0, 1 });
+            board.AddPile(chance);
+            board.AddPile(gunEnemy);
+            var recipes = new List<RecipeData>
+            {
+                R(10, new[] { 5 }, new[] { 5, 6 }),
+                R(100, new[] { 0, 1 }, new[] { 2, 3 })
+            };
+            var manager = new TurnManager(board, recipes, new SequenceRandom(0, 0),
+                new FakeRegistry { Effect = new RecordingEffect() });
+            manager.EndTurn();
+            Assert.AreEqual(2, board.Piles.Count);
+            // 机会 → 机会+真相，留在机会原位
+            CollectionAssert.AreEqual(new List<int> { 5, 6 }, board.Piles[0].Ids);
+            Assert.AreEqual(new Vector2(100f, 0f), board.Piles[0].Position);
+            // 手枪+敌人 → 尸体+伤口，留在其原位
+            CollectionAssert.AreEqual(new List<int> { 2, 3 }, board.Piles[1].Ids);
+            Assert.AreEqual(new Vector2(-100f, 0f), board.Piles[1].Position);
+        }
+
+        [Test]
+        public void MultipleResolutionsConsumeCorrectPilesGunEnemyFirst()
+        {
+            // 反序：手枪敌人@0 先成功，机会@1 后成功
+            var board = new Board();
+            var gunEnemy = new Pile(new Vector2(-100f, 0f), new[] { 0, 1 });
+            var chance = new Pile(new Vector2(100f, 0f), new[] { 5 });
+            board.AddPile(gunEnemy);
+            board.AddPile(chance);
+            var recipes = new List<RecipeData>
+            {
+                R(100, new[] { 0, 1 }, new[] { 2, 3 }),
+                R(10, new[] { 5 }, new[] { 5, 6 })
+            };
+            var manager = new TurnManager(board, recipes, new SequenceRandom(0, 0),
+                new FakeRegistry { Effect = new RecordingEffect() });
+            manager.EndTurn();
+            Assert.AreEqual(2, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 2, 3 }, board.Piles[0].Ids);
+            Assert.AreEqual(new Vector2(-100f, 0f), board.Piles[0].Position);
+            CollectionAssert.AreEqual(new List<int> { 5, 6 }, board.Piles[1].Ids);
+            Assert.AreEqual(new Vector2(100f, 0f), board.Piles[1].Position);
         }
     }
 }

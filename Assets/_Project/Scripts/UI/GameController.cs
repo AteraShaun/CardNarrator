@@ -78,7 +78,7 @@ namespace CardNarrator.UI
 
             _turnManager = new TurnManager(_board, _db.Recipes, new UnityRandomAdapter(), registry);
             // 三个 sink 把"效果要做什么"接到真实实现：弹字幕、播音效、切结局
-            _turnManager.Context.SubtitleSink = text => { if (Subtitle != null) Subtitle.Show(text); };
+            _turnManager.Context.SubtitleSink = (text, origin) => { if (Subtitle != null) Subtitle.Show(text, origin); };
             _turnManager.Context.SoundSink = file => { if (Audio != null) Audio.Play(file); };
             _turnManager.Context.EndingSink = OnEnding;
 

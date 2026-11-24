@@ -87,6 +87,20 @@ namespace CardNarrator.Core.Tests
         }
 
         [Test]
+        public void RemovePileByReference()
+        {
+            var board = new Board();
+            var a = new Pile(Vector2.zero, new[] { 0 });
+            var b = new Pile(Vector2.zero, new[] { 1 });
+            board.AddPile(a);
+            board.AddPile(b);
+            Assert.IsTrue(board.RemovePile(a));
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 1 }, board.Piles[0].Ids);
+            Assert.IsFalse(board.RemovePile(a));
+        }
+
+        [Test]
         public void SpawnStackAtFansPositions()
         {
             var board = new Board();

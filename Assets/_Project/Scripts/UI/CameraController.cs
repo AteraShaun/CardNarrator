@@ -5,7 +5,8 @@ namespace CardNarrator.UI
     // 相机：稍稍倾斜俯视桌面的透视相机，位于桌面 y 方向的下方（-y 侧）向 +y 俯瞰，
     // 桌面的"远端"落在屏幕上方，符合自然的桌游视角。
     // 正交投影拍不出卡牌 z 抬升的悬浮感，因此运行时把相机转为透视：
-    // 缩放 = 改变相机高度（越贴近桌面看得越近），中键拖动平移，视线落点夹在桌面范围内。
+    // 缩放 = 改变相机高度（越贴近桌面看得越近），中键拖动平移或 WASD 移动，
+    // 视线落点夹在桌面范围内。
     [RequireComponent(typeof(Camera))]
     public class CameraController : MonoBehaviour
     {
@@ -14,9 +15,10 @@ namespace CardNarrator.UI
         public float TiltAngle = 25f;
         public float FieldOfView = 24f;
         public float MinHeight = 6f;      // 相机离桌面最近 = 最大放大
-        public float MaxHeight = 14f;     // 相机离桌面最远 = 最大缩小
+        public float MaxHeight = 24f;     // 相机离桌面最远 = 最大缩小（拉远时屏幕远端会露出桌面外，属预期）
         public float StartHeight = 10.5f; // 初始高度，视野与之前正交相机接近
         public float ZoomStep = 1.2f;     // 每格滚轮改变的高度
+        public float MoveSpeed = 0.5f;    // WASD 移动速度系数（实际速度 = 系数 x 当前高度，屏幕手感一致）
         public Vector2 BoundsHalf = new Vector2(15f, 10f); // 桌面范围一半（世界单位）
 
         Camera _cam;
@@ -42,6 +44,7 @@ namespace CardNarrator.UI
         {
             HandleZoom();
             HandlePan();
+            HandleKeyboard();
         }
 
         void HandleZoom()
@@ -64,6 +67,19 @@ namespace CardNarrator.UI
             float worldPerPixel =
                 (2f * _height * Mathf.Tan(_cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) / Screen.height;
             _target -= new Vector2(delta.x * worldPerPixel, delta.y * worldPerPixel);
+            ClampTarget();
+            ApplyTransform();
+        }
+
+        void HandleKeyboard()
+        {
+            // WASD 相机移动：W/S 沿桌面 y 方向前进/后退，A/D 左右平移；
+            // 速度随高度缩放，不同缩放级别下按住扫过的屏幕距离大致一致
+            float h = Input.GetAxisRaw("Horizontal");
+            float v = Input.GetAxisRaw("Vertical");
+            if (Mathf.Abs(h) < 0.001f && Mathf.Abs(v) < 0.001f) return;
+            float step = MoveSpeed * _height * Time.deltaTime;
+            _target += new Vector2(h * step, v * step);
             ClampTarget();
             ApplyTransform();
         }

@@ -16,6 +16,8 @@ namespace CardNarrator.Core
 
     public class Resolution
     {
+        // 结算期间牌堆索引会随消耗前移，因此决议持有对象引用，PileIndex 仅作记录
+        public Pile Pile;
         public int PileIndex;
         public RecipeData Recipe;
     }
@@ -60,7 +62,7 @@ namespace CardNarrator.Core
                         }
                     }
                 }
-                result.Add(new Resolution { PileIndex = i, Recipe = chosen });
+                result.Add(new Resolution { PileIndex = i, Recipe = chosen, Pile = piles[i] });
             }
             return result;
         }

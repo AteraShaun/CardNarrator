@@ -284,7 +284,6 @@ namespace CardNarrator.Editor
             description.Title = title;
             description.Body = body;
             description.Blocker = blocker;
-            blocker.GetComponent<Button>().onClick.AddListener(() => description.Hide());
 
             var subtitle = tableCanvas.gameObject.AddComponent<SubtitlePresenter>();
             subtitle.Container = subRt;

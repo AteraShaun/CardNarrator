@@ -44,7 +44,8 @@ namespace CardNarrator.Core
             var resolutions = RecipeResolver.Resolve(Board.Piles, Recipes, _random);
             foreach (var res in resolutions)
             {
-                var pile = Board.GetPile(res.PileIndex);
+                // 按对象引用取堆：更早的决议会消耗牌堆导致索引前移，引用不受影响
+                var pile = res.Pile;
                 // 2. 每个决议独立掷骰；失败则牌堆原样保留，下回合还能再试
                 bool success = _random.Range(0, 100) < res.Recipe.Probability;
                 if (!success)
@@ -54,7 +55,7 @@ namespace CardNarrator.Core
                 }
                 // 3. 成功：消耗原堆 → 在原位置生成输出堆 → 依次触发效果
                 LastEvents.Add(new TurnEvent { Type = TurnEventType.Consumed, PileIndex = res.PileIndex });
-                Board.ConsumePile(res.PileIndex);
+                Board.RemovePile(res.Pile);
                 if (res.Recipe.Outputs.Count > 0)
                 {
                     Board.SpawnStackAt(pile.Position, res.Recipe.Outputs);
@@ -64,6 +65,8 @@ namespace CardNarrator.Core
                         SpawnedIds = new List<int>(res.Recipe.Outputs)
                     });
                 }
+                // 记录触发位置：字幕等效果可以围绕被消耗的牌堆显示
+                Context.EffectOrigin = pile.Position;
                 foreach (var spec in res.Recipe.Effects)
                 {
                     _effects.Resolve(spec.Type).Execute(Context, spec);

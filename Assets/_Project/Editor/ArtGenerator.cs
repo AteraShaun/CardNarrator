@@ -291,20 +291,24 @@ namespace CardNarrator.Editor
 
         static Texture2D GenerateNotebook()
         {
+            // 单页笔记本：去掉中缝黑线，避免描述文字跨缝难以辨认。
+            // 布局：深色皮革封皮 + 单张米色书页 + 极淡横线底纹 + 左侧装订阴影
             int w = 800, h = 600;
             var t = NewTex(w, h);
+            // 皮革封皮
             FillRect(t, 0, 0, w, h, new Color(0.18f, 0.13f, 0.09f));
-            var page = new Color(0.88f, 0.83f, 0.70f);
-            FillRect(t, 32, 24, 376, 576, page);
-            FillRect(t, 424, 24, 768, 576, page);
-            var line = new Color(0.62f, 0.57f, 0.46f);
+            // 单张书页
+            var page = new Color(0.91f, 0.87f, 0.76f);
+            FillRect(t, 26, 20, w - 26, h - 20, page);
+            // 左侧装订阴影（窄条，不进入文字区）
+            FillRect(t, 26, 20, 48, h - 20, new Color(0.78f, 0.72f, 0.58f));
+            // 极淡横线，仅作纸张底纹，不干扰文字
+            var line = new Color(0.82f, 0.78f, 0.68f);
             for (int i = 0; i < 12; i++)
             {
-                int y = 70 + i * 42;
-                DrawLine(t, 52, y, 356, y, 2, line);
-                DrawLine(t, 444, y, 748, y, 2, line);
+                int y = 62 + i * 42;
+                DrawLine(t, 58, y, w - 46, y, 2, line);
             }
-            DrawLine(t, 398, 24, 406, 576, 6, new Color(0.10f, 0.08f, 0.06f));
             t.Apply();
             return t;
         }

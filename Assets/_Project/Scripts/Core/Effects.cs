@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace CardNarrator.Core
 {
@@ -34,8 +35,10 @@ namespace CardNarrator.Core
         // 未来新效果需要新能力时往这里加字段即可，IEffect 签名不用变。
         public Board Board;
         public int TurnNumber;
+        // 触发本次效果的牌堆位置（TurnManager 在执行效果前写入）；null 表示无触发位置
+        public Vector2? EffectOrigin;
         // 三个 sink 由 UI 层注入真实实现；测试里可以换成记录器
-        public Action<string> SubtitleSink;
+        public Action<string, Vector2?> SubtitleSink;
         public Action<string> SoundSink;
         public Action<string> EndingSink;
     }
@@ -43,7 +46,7 @@ namespace CardNarrator.Core
     public class SubtitleEffect : IEffect
     {
         public void Execute(EffectContext context, EffectSpec spec)
-            => context.SubtitleSink?.Invoke(spec.Parameter);
+            => context.SubtitleSink?.Invoke(spec.Parameter, context.EffectOrigin);
     }
 
     public class SoundEffect : IEffect

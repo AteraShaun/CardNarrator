@@ -13,6 +13,14 @@ namespace CardNarrator.UI
         public Text Body;
         public GameObject Blocker;
 
+        void Awake()
+        {
+            // 运行时绑定拦截层点击回调：编辑器期绑定的 lambda 无法序列化进场景，
+            // 会导致关闭回调丢失，这里统一在 Awake 重挂
+            if (Blocker != null)
+                Blocker.GetComponent<Button>().onClick.AddListener(Hide);
+        }
+
         public void Show(CardData card, Vector2 anchorPosition)
         {
             if (Panel == null) return;

@@ -24,11 +24,22 @@ namespace CardNarrator.Core.Tests
         }
 
         [Test]
-        public void DroppingNearOwnPileCancels()
+        public void DroppingBackAtOriginalSpotCancels()
         {
             var piles = new List<Pile> { new Pile(Vector2.zero, new[] { 0, 1, 2 }) };
-            var d = DropResolver.Resolve(piles, 0, 0, new Vector2(0f, -100f), TableHalf);
+            // 被拖的卡原位置在 (0,0)，放回其 12 单位内 = 取消还原
+            var d = DropResolver.Resolve(piles, 0, 0, new Vector2(0f, 12f), TableHalf);
             Assert.AreEqual(DropAction.Reject, d.Action);
+        }
+
+        [Test]
+        public void SmallDragAwayFromOriginalSpotCreatesNewPile()
+        {
+            var piles = new List<Pile> { new Pile(Vector2.zero, new[] { 0, 1, 2 }) };
+            // 小幅拖动（60 单位）不再被判为"放回原位"，而是在落点形成新堆
+            var d = DropResolver.Resolve(piles, 0, 0, new Vector2(0f, 60f), TableHalf);
+            Assert.AreEqual(DropAction.NewPile, d.Action);
+            Assert.AreEqual(new Vector2(0f, 60f), d.Anchor);
         }
 
         [Test]

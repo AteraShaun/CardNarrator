@@ -27,7 +27,7 @@ namespace CardNarrator.UI
         bool _dragging;
         float _dragDistance;
         // 位移小于该值算"点击"（看描述），超过算"拖拽"（移动卡牌）
-        const float ClickThreshold = 10f;
+        const float ClickThreshold = 0.1f;
         // 拖拽时把卡往相机方向抬 3 个单位，悬在所有牌上方（相机在 z=-10 朝 +z 看）
         const float DragZ = -3f;
 

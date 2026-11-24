@@ -156,6 +156,14 @@ namespace CardNarrator.Core
             Changed?.Invoke();
         }
 
+        // 按对象引用移除牌堆：多决议结算时不依赖会随删除前移的索引
+        public bool RemovePile(Pile pile)
+        {
+            if (pile == null || !_piles.Remove(pile)) return false;
+            Changed?.Invoke();
+            return true;
+        }
+
         public void SpawnStackAt(Vector2 position, IReadOnlyList<int> ids)
         {
             // 配方产出在原牌堆位置扇开生成一个新堆
