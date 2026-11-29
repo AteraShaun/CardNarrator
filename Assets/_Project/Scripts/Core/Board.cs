@@ -164,6 +164,40 @@ namespace CardNarrator.Core
             return true;
         }
 
+        // hazard 用：从指定堆移除一张指定卡，堆空则删除整堆
+        public bool RemoveCardFromPile(Pile pile, int cardId)
+        {
+            if (pile == null) return false;
+            int index = -1;
+            for (int i = 0; i < pile.Cards.Count; i++)
+                if (pile.Cards[i].Id == cardId) { index = i; break; }
+            if (index < 0) return false;
+            pile.Cards.RemoveAt(index);
+            if (pile.Cards.Count == 0) _piles.Remove(pile);
+            Changed?.Invoke();
+            return true;
+        }
+
+        // hazard 用：从 origin 开始把整堆重新扇开——产出卡在前、剩余卡紧接其后，
+        // 相邻卡间距恒为 NameStripHeight，保证多次触发也不会拉大间距。
+        // 若该堆因 consume 被清空移除，先放回桌面。
+        public void StackOntoPileTop(Pile pile, IReadOnlyList<int> ids, Vector2 origin)
+        {
+            if (pile == null || ids == null || ids.Count == 0) return;
+            if (!_piles.Contains(pile)) _piles.Add(pile);
+            var remaining = new List<PileCard>(pile.Cards);
+            pile.Cards.Clear();
+            for (int k = 0; k < ids.Count; k++)
+                pile.Cards.Add(new PileCard(ids[k], origin + new Vector2(0f, -PileLayout.NameStripHeight * k)));
+            for (int j = 0; j < remaining.Count; j++)
+            {
+                pile.Cards.Add(new PileCard(
+                    remaining[j].Id,
+                    origin + new Vector2(0f, -PileLayout.NameStripHeight * (ids.Count + j))));
+            }
+            Changed?.Invoke();
+        }
+
         public void SpawnStackAt(Vector2 position, IReadOnlyList<int> ids)
         {
             // 配方产出在原牌堆位置扇开生成一个新堆

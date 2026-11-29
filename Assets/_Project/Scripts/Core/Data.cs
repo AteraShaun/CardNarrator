@@ -35,4 +35,24 @@ namespace CardNarrator.Core
         public string BackgroundKey;
         public int SourceLine;
     }
+
+    public enum HazardScope
+    {
+        Pile,   // 逐堆判定：每个含触发卡的牌堆独立掷骰
+        Global  // 全场判定：所有牌堆合计计数，只掷一次
+    }
+
+    public class HazardData
+    {
+        public int CardId;
+        public HazardScope Scope;
+        public int Threshold;
+        public int Probability;
+        public bool ConsumeOne;
+        public List<int> Outputs = new List<int>();
+        public List<EffectSpec> Effects = new List<EffectSpec>();
+        public int SourceLine;
+        public override string ToString()
+            => $"[{CardId}] scope={Scope} threshold={Threshold} {Probability}%";
+    }
 }

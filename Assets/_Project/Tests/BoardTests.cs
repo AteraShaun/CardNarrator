@@ -101,6 +101,32 @@ namespace CardNarrator.Core.Tests
         }
 
         [Test]
+        public void StackOntoPileTopAnchorsAndReAddsEmptiedPile()
+        {
+            // 堆在棋盘内：产出插入堆顶，原有卡下移让位
+            var board = new Board();
+            var pile = new Pile(new Vector2(10f, 20f), new[] { 4 });
+            board.AddPile(pile);
+            board.StackOntoPileTop(pile, new List<int> { 5, 6 }, new Vector2(10f, 20f));
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 5, 6, 4 }, pile.Ids);
+            Assert.AreEqual(new Vector2(10f, 20f), pile.Cards[0].Position);
+            Assert.AreEqual(new Vector2(10f, -34f), pile.Cards[1].Position);
+            Assert.AreEqual(new Vector2(10f, -88f), pile.Cards[2].Position);
+
+            // 堆被清空移出棋盘后：插入时放回原位，首张产出卡落在 origin
+            var lone = new Pile(new Vector2(30f, 40f), new[] { 5 });
+            board.AddPile(lone);
+            board.RemoveCardFromPile(lone, 5);
+            Assert.AreEqual(1, board.Piles.Count); // lone 已移除
+            board.StackOntoPileTop(lone, new List<int> { 5, 6 }, new Vector2(30f, 40f));
+            Assert.AreEqual(2, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 5, 6 }, lone.Ids);
+            Assert.AreEqual(new Vector2(30f, 40f), lone.Cards[0].Position);
+            Assert.AreEqual(new Vector2(30f, -14f), lone.Cards[1].Position);
+        }
+
+        [Test]
         public void SpawnStackAtFansPositions()
         {
             var board = new Board();

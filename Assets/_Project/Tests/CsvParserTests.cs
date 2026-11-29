@@ -75,11 +75,11 @@ namespace CardNarrator.Core.Tests
         {
             const string endings = "id,text,background_key\nok_end,text,death_red\n";
             Assert.Throws<ImportException>(() => GameDatabase.Load(
-                Cards, "input,output,probability\n9,null,100\n", "0,1", endings));
+                Cards, "input,output,probability\n9,null,100\n", "", "0,1", endings));
             Assert.Throws<ImportException>(() => GameDatabase.Load(
-                Cards, "input,output,probability\n0,null,100,explode x\n", "0,1", endings));
+                Cards, "input,output,probability\n0,null,100,explode x\n", "", "0,1", endings));
             Assert.Throws<ImportException>(() => GameDatabase.Load(
-                Cards, "input,output,probability\n0,null,100,\"death missing_end\"\n", "0,1", endings));
+                Cards, "input,output,probability\n0,null,100,\"death missing_end\"\n", "", "0,1", endings));
         }
 
         [Test]
@@ -87,7 +87,7 @@ namespace CardNarrator.Core.Tests
         {
             const string endings = "id,text,background_key\nok_end,text,death_red\n";
             Assert.Throws<ImportException>(() => GameDatabase.Load(
-                Cards, "input,output,probability\n", "99", endings));
+                Cards, "input,output,probability\n", "", "99", endings));
         }
 
         [Test]
@@ -95,10 +95,14 @@ namespace CardNarrator.Core.Tests
         {
             const string fullCards = "id,name,image,description\n0,a,,\n1,b,,\n2,c,,\n3,d,,\n";
             const string recipes = "input,output,probability,effects\n\"0 1\",\"2 3\",100,\"sound shot.wav\"\n";
+            const string hazards = "card_id,scope,threshold,probability,consume,output,effect_type,effect_param\n3,pile,1,10,1,,death,ok_end\n";
             const string endings = "id,text,background_key\nok_end,text,death_red\n";
-            var db = GameDatabase.Load(fullCards, recipes, "0,1", endings);
+            var db = GameDatabase.Load(fullCards, recipes, hazards, "0,1", endings);
             Assert.AreEqual(4, db.Cards.Count);
             Assert.AreEqual(1, db.Recipes.Count);
+            Assert.AreEqual(1, db.Hazards.Count);
+            Assert.AreEqual(HazardScope.Pile, db.Hazards[0].Scope);
+            Assert.IsTrue(db.Hazards[0].ConsumeOne);
             CollectionAssert.AreEqual(new List<int> { 0, 1 }, db.InitialCards);
         }
     }

@@ -31,10 +31,12 @@ namespace CardNarrator.Core.Tests
         }
 
         static (TurnManager manager, List<string> subtitles, List<Vector2?> origins, List<string> endings) Make(
-            Board board, RecipeData recipe, IRandom random, IEffect effect)
+            Board board, RecipeData recipe, IRandom random, IEffect effect,
+            IReadOnlyList<HazardData> hazards = null)
         {
             var registry = new FakeRegistry { Effect = effect };
-            var manager = new TurnManager(board, new List<RecipeData> { recipe }, random, registry);
+            var manager = new TurnManager(
+                board, new List<RecipeData> { recipe }, hazards ?? new List<HazardData>(), random, registry);
             var subtitles = new List<string>();
             var origins = new List<Vector2?>();
             var endings = new List<string>();
@@ -121,7 +123,7 @@ namespace CardNarrator.Core.Tests
                 R(10, new[] { 5 }, new[] { 5, 6 }),
                 R(100, new[] { 0, 1 }, new[] { 2, 3 })
             };
-            var manager = new TurnManager(board, recipes, new SequenceRandom(0, 0),
+            var manager = new TurnManager(board, recipes, new List<HazardData>(), new SequenceRandom(0, 0),
                 new FakeRegistry { Effect = new RecordingEffect() });
             manager.EndTurn();
             Assert.AreEqual(2, board.Piles.Count);
@@ -147,7 +149,7 @@ namespace CardNarrator.Core.Tests
                 R(100, new[] { 0, 1 }, new[] { 2, 3 }),
                 R(10, new[] { 5 }, new[] { 5, 6 })
             };
-            var manager = new TurnManager(board, recipes, new SequenceRandom(0, 0),
+            var manager = new TurnManager(board, recipes, new List<HazardData>(), new SequenceRandom(0, 0),
                 new FakeRegistry { Effect = new RecordingEffect() });
             manager.EndTurn();
             Assert.AreEqual(2, board.Piles.Count);
@@ -155,6 +157,120 @@ namespace CardNarrator.Core.Tests
             Assert.AreEqual(new Vector2(-100f, 0f), board.Piles[0].Position);
             CollectionAssert.AreEqual(new List<int> { 5, 6 }, board.Piles[1].Ids);
             Assert.AreEqual(new Vector2(100f, 0f), board.Piles[1].Position);
+        }
+
+        static HazardData H(
+            int cardId, HazardScope scope, int threshold, int probability,
+            bool consume, int[] outputs, params EffectSpec[] effects)
+        {
+            return new HazardData
+            {
+                CardId = cardId,
+                Scope = scope,
+                Threshold = threshold,
+                Probability = probability,
+                ConsumeOne = consume,
+                Outputs = new List<int>(outputs ?? new int[0]),
+                Effects = new List<EffectSpec>(effects)
+            };
+        }
+
+        [Test]
+        public void HazardsRunAfterRecipesSoHealingPreventsBleeding()
+        {
+            // 伤口+绷带 先治愈 → hazard 遍时伤口已不存在，不再流血
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 3, 4 }));
+            var recipe = R(100, new[] { 3, 4 }, new[] { 4 });
+            var hazards = new List<HazardData>
+            {
+                H(3, HazardScope.Pile, 1, 100, true, null,
+                    new EffectSpec { Type = "death", Parameter = "bleed_death" })
+            };
+            var (manager, _, _, endings) = Make(board, recipe, new SequenceRandom(0),
+                new DeathEffect(), hazards);
+            manager.EndTurn();
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 4 }, board.Piles[0].Ids);
+            Assert.AreEqual(0, endings.Count);
+        }
+
+        [Test]
+        public void ChanceHazardStacksOntoTriggerPile()
+        {
+            var board = new Board();
+            board.AddPile(new Pile(new Vector2(50f, 60f), new[] { 5, 4 })); // 机会+绷带
+            var hazards = new List<HazardData>
+            {
+                H(5, HazardScope.Pile, 1, 100, true, new[] { 5, 6 },
+                    new EffectSpec { Type = "subtitle", Parameter = "命运向你微笑。" })
+            };
+            var (manager, subtitles, _, _) = Make(board, R(0, new[] { 9 }, new int[0]),
+                new SequenceRandom(0), new SubtitleEffect(), hazards);
+            manager.EndTurn();
+            // 机会被消耗后，产出插回堆顶：机会回到锚点，真相、绷带依次向下
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 5, 6, 4 }, board.Piles[0].Ids);
+            Assert.AreEqual(new Vector2(50f, 60f), board.Piles[0].Cards[0].Position);    // 机会回到锚点
+            Assert.AreEqual(new Vector2(50f, 6f), board.Piles[0].Cards[1].Position);     // 真相
+            Assert.AreEqual(new Vector2(50f, -48f), board.Piles[0].Cards[2].Position);   // 绷带紧接其后
+            CollectionAssert.AreEqual(new List<string> { "命运向你微笑。" }, subtitles);
+        }
+
+        [Test]
+        public void ChanceHazardKeepsEvenSpacingAcrossTurns()
+        {
+            // 连续触发两次：真相应依次排布在 -54、-108，间距不拉大
+            var board = new Board();
+            board.AddPile(new Pile(new Vector2(50f, 60f), new[] { 5 }));
+            var hazards = new List<HazardData>
+            {
+                H(5, HazardScope.Pile, 1, 100, true, new[] { 5, 6 },
+                    new EffectSpec { Type = "subtitle", Parameter = "x" })
+            };
+            var (manager, _, _, _) = Make(board, R(0, new[] { 9 }, new int[0]),
+                new SequenceRandom(0), new SubtitleEffect(), hazards);
+            manager.EndTurn();
+            manager.EndTurn();
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 5, 6, 6 }, board.Piles[0].Ids);
+            Assert.AreEqual(new Vector2(50f, 60f), board.Piles[0].Cards[0].Position);
+            Assert.AreEqual(new Vector2(50f, 6f), board.Piles[0].Cards[1].Position);
+            Assert.AreEqual(new Vector2(50f, -48f), board.Piles[0].Cards[2].Position);
+        }
+
+        [Test]
+        public void VictoryHazardTriggersGloballyOnce()
+        {
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 7 }));
+            board.AddPile(new Pile(new Vector2(500f, 0f), new[] { 0 }));
+            var hazards = new List<HazardData>
+            {
+                H(7, HazardScope.Global, 1, 100, false, null,
+                    new EffectSpec { Type = "victory", Parameter = "revenge_done" })
+            };
+            var (manager, _, _, endings) = Make(board, R(0, new[] { 9 }, new int[0]),
+                new SequenceRandom(0), new VictoryEffect(), hazards);
+            manager.EndTurn();
+            CollectionAssert.AreEqual(new List<string> { "revenge_done" }, endings);
+            Assert.AreEqual(2, board.Piles.Count); // 胜利不修改牌堆
+        }
+
+        [Test]
+        public void HazardConsumeRemovesSingleCopy()
+        {
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 3, 3, 1 }));
+            var hazards = new List<HazardData>
+            {
+                H(3, HazardScope.Pile, 1, 100, true, null)
+            };
+            var (manager, _, _, _) = Make(board, R(0, new[] { 9 }, new int[0]),
+                new SequenceRandom(0), new RecordingEffect(), hazards);
+            manager.EndTurn();
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 3, 1 }, board.Piles[0].Ids);
         }
     }
 }

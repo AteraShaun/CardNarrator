@@ -13,6 +13,7 @@ namespace CardNarrator.UI
     {
         public TextAsset CardsCsv;
         public TextAsset RecipesCsv;
+        public TextAsset HazardsCsv;
         public TextAsset InitialCsv;
         public TextAsset EndingsCsv;
         public Camera WorldCamera;
@@ -56,6 +57,7 @@ namespace CardNarrator.UI
                 _db = GameDatabase.Load(
                     CardsCsv != null ? CardsCsv.text : "",
                     RecipesCsv != null ? RecipesCsv.text : "",
+                    HazardsCsv != null ? HazardsCsv.text : "",
                     InitialCsv != null ? InitialCsv.text : "",
                     EndingsCsv != null ? EndingsCsv.text : "");
             }
@@ -76,7 +78,7 @@ namespace CardNarrator.UI
             registry.Register("death", new DeathEffect());
             registry.Register("victory", new VictoryEffect());
 
-            _turnManager = new TurnManager(_board, _db.Recipes, new UnityRandomAdapter(), registry);
+            _turnManager = new TurnManager(_board, _db.Recipes, _db.Hazards, new UnityRandomAdapter(), registry);
             // 三个 sink 把"效果要做什么"接到真实实现：弹字幕、播音效、切结局
             _turnManager.Context.SubtitleSink = (text, origin) => { if (Subtitle != null) Subtitle.Show(text, origin); };
             _turnManager.Context.SoundSink = file => { if (Audio != null) Audio.Play(file); };

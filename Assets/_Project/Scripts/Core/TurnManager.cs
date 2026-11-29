@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace CardNarrator.Core
 {
@@ -16,6 +17,7 @@ namespace CardNarrator.Core
     {
         public Board Board { get; }
         public IReadOnlyList<RecipeData> Recipes { get; }
+        public IReadOnlyList<HazardData> Hazards { get; }
         public EffectContext Context { get; }
         public int TurnNumber { get; private set; } = 1;
         public bool Resolving { get; private set; }
@@ -24,10 +26,13 @@ namespace CardNarrator.Core
         readonly IRandom _random;
         readonly IEffectRegistry _effects;
 
-        public TurnManager(Board board, IReadOnlyList<RecipeData> recipes, IRandom random, IEffectRegistry effects)
+        public TurnManager(
+            Board board, IReadOnlyList<RecipeData> recipes, IReadOnlyList<HazardData> hazards,
+            IRandom random, IEffectRegistry effects)
         {
             Board = board;
             Recipes = recipes;
+            Hazards = hazards;
             _random = random;
             _effects = effects;
             Context = new EffectContext { Board = board };
@@ -68,6 +73,32 @@ namespace CardNarrator.Core
                 // 记录触发位置：字幕等效果可以围绕被消耗的牌堆显示
                 Context.EffectOrigin = pile.Position;
                 foreach (var spec in res.Recipe.Effects)
+                {
+                    _effects.Resolve(spec.Type).Execute(Context, spec);
+                    LastEvents.Add(new TurnEvent { Type = TurnEventType.Effect, Effect = spec });
+                }
+            }
+            // 4. hazard 遍：先决议后执行，同样基于结算前快照、单轮不连锁
+            var triggers = HazardResolver.Resolve(Board.Piles, Hazards, _random);
+            foreach (var t in triggers)
+            {
+                if (t.Hazard.ConsumeOne)
+                {
+                    Board.RemoveCardFromPile(t.TargetPile, t.Hazard.CardId);
+                    LastEvents.Add(new TurnEvent { Type = TurnEventType.Consumed, PileIndex = -1 });
+                }
+                if (t.Hazard.Outputs.Count > 0)
+                {
+                    // 产出插回堆顶：机会回到锚点、真相紧随其后，堆不漂移
+                    Board.StackOntoPileTop(t.TargetPile, t.Hazard.Outputs, t.Origin);
+                    LastEvents.Add(new TurnEvent
+                    {
+                        Type = TurnEventType.Spawned,
+                        SpawnedIds = new List<int>(t.Hazard.Outputs)
+                    });
+                }
+                Context.EffectOrigin = t.Origin;
+                foreach (var spec in t.Hazard.Effects)
                 {
                     _effects.Resolve(spec.Type).Execute(Context, spec);
                     LastEvents.Add(new TurnEvent { Type = TurnEventType.Effect, Effect = spec });

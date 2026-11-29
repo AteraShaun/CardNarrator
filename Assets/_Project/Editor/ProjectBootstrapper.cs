@@ -295,6 +295,7 @@ namespace CardNarrator.Editor
             SceneManager.MoveGameObjectToScene(controller.gameObject, scene);
             controller.CardsCsv = LoadCsv("cards");
             controller.RecipesCsv = LoadCsv("recipes");
+            controller.HazardsCsv = LoadCsv("hazards");
             controller.InitialCsv = LoadCsv("initial");
             controller.EndingsCsv = LoadCsv("endings");
             controller.WorldCamera = cam;

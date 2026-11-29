@@ -3,6 +3,24 @@ using System.Linq;
 
 namespace CardNarrator.Core
 {
+    // 效果列解析的共享实现：recipes.csv 与 hazards.csv 使用同一套"类型 参数"规则
+    public static class EffectParser
+    {
+        public static EffectSpec Parse(string field, int line, string source)
+        {
+            var f = field.Trim();
+            if (f.Length == 0) return null;
+            int sp = f.IndexOfAny(new[] { ' ', '\t' });
+            if (sp < 0)
+                throw new ImportException($"{source} 第 {line} 行: 效果 '{f}' 缺少参数 (格式: 类型 参数)");
+            var type = f.Substring(0, sp).Trim();
+            var param = f.Substring(sp + 1).Trim();
+            if (param.Length == 0)
+                throw new ImportException($"{source} 第 {line} 行: 效果类型 '{type}' 缺少参数");
+            return new EffectSpec { Type = type, Parameter = param };
+        }
+    }
+
     public class CardCsvParser
     {
         public List<CardData> Parse(string text)
@@ -52,7 +70,7 @@ namespace CardNarrator.Core
                     throw new ImportException($"recipes.csv 第 {row.Line} 行: 输入卡牌不能为空");
                 for (int i = 3; i < row.Fields.Length; i++)
                 {
-                    var spec = ParseEffect(row.Fields[i], row.Line);
+                    var spec = EffectParser.Parse(row.Fields[i], row.Line, "recipes.csv");
                     if (spec != null) recipe.Effects.Add(spec);
                 }
                 recipes.Add(recipe);
@@ -72,18 +90,50 @@ namespace CardNarrator.Core
             return x.SequenceEqual(y);
         }
 
-        static EffectSpec ParseEffect(string field, int line)
+    }
+
+    public class HazardCsvParser
+    {
+        public List<HazardData> Parse(string text)
         {
-            var f = field.Trim();
-            if (f.Length == 0) return null;
-            int sp = f.IndexOfAny(new[] { ' ', '\t' });
-            if (sp < 0)
-                throw new ImportException($"recipes.csv 第 {line} 行: 效果 '{f}' 缺少参数 (格式: 类型 参数)");
-            var type = f.Substring(0, sp).Trim();
-            var param = f.Substring(sp + 1).Trim();
-            if (param.Length == 0)
-                throw new ImportException($"recipes.csv 第 {line} 行: 效果类型 '{type}' 缺少参数");
-            return new EffectSpec { Type = type, Parameter = param };
+            var rows = Csv.ParseAll(text);
+            var hazards = new List<HazardData>();
+            foreach (var row in rows)
+            {
+                if (row.Fields.Length > 0 && row.Fields[0] == "card_id") continue;
+                if (row.Fields.Length < 8)
+                    throw new ImportException($"hazards.csv 第 {row.Line} 行: 需要 8 列 (card_id,scope,threshold,probability,consume,output,effect_type,effect_param)，实际 {row.Fields.Length}");
+                var h = new HazardData { SourceLine = row.Line };
+                h.CardId = Csv.ParseInt(row.Fields[0], row.Line, "卡牌 id");
+                switch (row.Fields[1].Trim().ToLowerInvariant())
+                {
+                    case "pile": h.Scope = HazardScope.Pile; break;
+                    case "global": h.Scope = HazardScope.Global; break;
+                    default:
+                        throw new ImportException($"hazards.csv 第 {row.Line} 行: scope 必须是 pile 或 global，实际 '{row.Fields[1]}'");
+                }
+                h.Threshold = Csv.ParseInt(row.Fields[2], row.Line, "阈值");
+                if (h.Threshold < 1)
+                    throw new ImportException($"hazards.csv 第 {row.Line} 行: 阈值必须 ≥1，实际 {h.Threshold}");
+                h.Probability = Csv.ParseInt(row.Fields[3], row.Line, "触发几率");
+                if (h.Probability < 0 || h.Probability > 100)
+                    throw new ImportException($"hazards.csv 第 {row.Line} 行: 触发几率必须在 0-100，实际 {h.Probability}");
+                var consume = row.Fields[4].Trim();
+                if (consume == "1") h.ConsumeOne = true;
+                else if (consume.Length > 0 && consume != "0")
+                    throw new ImportException($"hazards.csv 第 {row.Line} 行: consume 必须是 0 或 1，实际 '{consume}'");
+                h.Outputs = Csv.ParseIdList(row.Fields[5], row.Line, "输出卡牌");
+                // effect_type / effect_param 成对出现，可多对
+                for (int i = 6; i < row.Fields.Length; i += 2)
+                {
+                    if (i + 1 >= row.Fields.Length)
+                        throw new ImportException($"hazards.csv 第 {row.Line} 行: effect_param 缺失（effect_type/effect_param 必须成对）");
+                    var spec = EffectParser.Parse($"{row.Fields[i]} {row.Fields[i + 1]}", row.Line, "hazards.csv");
+                    if (spec != null) h.Effects.Add(spec);
+                }
+                hazards.Add(h);
+            }
+            return hazards;
         }
     }
 
@@ -135,14 +185,17 @@ namespace CardNarrator.Core
     {
         public Dictionary<int, CardData> Cards = new Dictionary<int, CardData>();
         public List<RecipeData> Recipes = new List<RecipeData>();
+        public List<HazardData> Hazards = new List<HazardData>();
         public List<int> InitialCards = new List<int>();
         public Dictionary<string, EndingData> Endings = new Dictionary<string, EndingData>();
 
-        public static GameDatabase Load(string cardsCsv, string recipesCsv, string initialCsv, string endingsCsv)
+        public static GameDatabase Load(
+            string cardsCsv, string recipesCsv, string hazardsCsv, string initialCsv, string endingsCsv)
         {
             var db = new GameDatabase();
             foreach (var c in new CardCsvParser().Parse(cardsCsv)) db.Cards.Add(c.Id, c);
             db.Recipes = new RecipeCsvParser().Parse(recipesCsv);
+            db.Hazards = new HazardCsvParser().Parse(hazardsCsv);
             db.InitialCards = new InitialConfigParser().Parse(initialCsv);
             foreach (var e in new EndingsCsvParser().Parse(endingsCsv)) db.Endings.Add(e.Id, e);
             db.Validate();
@@ -155,28 +208,39 @@ namespace CardNarrator.Core
             // 错误信息都带 CSV 行号，手写表格配错时能直接定位。
             foreach (var r in Recipes)
             {
-                foreach (var id in r.Inputs) RequireCard(id, r.SourceLine, "输入");
-                foreach (var id in r.Outputs) RequireCard(id, r.SourceLine, "输出");
-                foreach (var e in r.Effects)
-                {
-                    if (e.Type == "death" || e.Type == "victory")
-                    {
-                        if (!Endings.ContainsKey(e.Parameter))
-                            throw new ImportException($"recipes.csv 第 {r.SourceLine} 行: 结局 '{e.Parameter}' 在 endings.csv 中不存在");
-                    }
-                    else if (e.Type != "subtitle" && e.Type != "sound")
-                    {
-                        throw new ImportException($"recipes.csv 第 {r.SourceLine} 行: 未知效果类型 '{e.Type}'");
-                    }
-                }
+                foreach (var id in r.Inputs) RequireCard(id, r.SourceLine, "输入", "recipes.csv");
+                foreach (var id in r.Outputs) RequireCard(id, r.SourceLine, "输出", "recipes.csv");
+                ValidateEffects(r.Effects, r.SourceLine, "recipes.csv");
             }
-            foreach (var id in InitialCards) RequireCard(id, 0, "初始");
+            foreach (var h in Hazards)
+            {
+                RequireCard(h.CardId, h.SourceLine, "危险牌", "hazards.csv");
+                foreach (var id in h.Outputs) RequireCard(id, h.SourceLine, "危险产出", "hazards.csv");
+                ValidateEffects(h.Effects, h.SourceLine, "hazards.csv");
+            }
+            foreach (var id in InitialCards) RequireCard(id, 0, "初始", "initial.csv");
         }
 
-        void RequireCard(int id, int line, string what)
+        void ValidateEffects(List<EffectSpec> effects, int line, string source)
+        {
+            foreach (var e in effects)
+            {
+                if (e.Type == "death" || e.Type == "victory")
+                {
+                    if (!Endings.ContainsKey(e.Parameter))
+                        throw new ImportException($"{source} 第 {line} 行: 结局 '{e.Parameter}' 在 endings.csv 中不存在");
+                }
+                else if (e.Type != "subtitle" && e.Type != "sound")
+                {
+                    throw new ImportException($"{source} 第 {line} 行: 未知效果类型 '{e.Type}'");
+                }
+            }
+        }
+
+        void RequireCard(int id, int line, string what, string source)
         {
             if (!Cards.ContainsKey(id))
-                throw new ImportException($"recipes.csv 第 {line} 行: {what}卡牌 id {id} 不存在");
+                throw new ImportException($"{source} 第 {line} 行: {what}卡牌 id {id} 不存在");
         }
 
         public CardData GetCard(int id) => Cards[id];
