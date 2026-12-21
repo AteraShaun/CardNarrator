@@ -30,7 +30,7 @@ namespace CardNarrator.Core
         {
             // 首张卡落在锚点，之后的每张向下错开一个名字条高度
             foreach (var id in ids)
-                Cards.Add(new PileCard(id, anchor + new Vector2(0f, -Cards.Count * PileLayout.NameStripHeight)));
+                Cards.Add(new PileCard(id, PileLayout.PositionAt(anchor, Cards.Count)));
         }
 
         // 只关心 id 序列的便捷属性（配方匹配、测试断言用）
@@ -68,14 +68,8 @@ namespace CardNarrator.Core
         // 堆叠时每低一张卡 y 轴下移一个"名字条"高度，露出卡顶的名字（扑克牌式）
         public const float NameStripHeight = 54f;
 
-        // 从锚点向下扇开 count 张卡的位置
-        public static List<Vector2> FanPositions(Vector2 anchor, int count)
-        {
-            var list = new List<Vector2>(count);
-            for (int i = 0; i < count; i++)
-                list.Add(anchor + new Vector2(0f, -i * NameStripHeight));
-            return list;
-        }
+        public static Vector2 PositionAt(Vector2 anchor, int index)
+            => anchor + Vector2.down * (index * NameStripHeight);
     }
 
     public class Board
@@ -86,8 +80,6 @@ namespace CardNarrator.Core
         public event Action Changed;
 
         public Pile GetPile(int index) => _piles[index];
-
-        public Vector2 GetTopPosition(int index) => _piles[index].TopPosition;
 
         public int AddPile(Pile pile)
         {
@@ -113,7 +105,7 @@ namespace CardNarrator.Core
             var group = src.Cards.GetRange(fromIndex, src.Cards.Count - fromIndex);
             src.Cards.RemoveRange(fromIndex, src.Cards.Count - fromIndex);
             foreach (var card in group)
-                dst.Cards.Add(new PileCard(card.Id, dst.TopPosition + new Vector2(0f, -PileLayout.NameStripHeight)));
+                dst.Cards.Add(new PileCard(card.Id, PileLayout.PositionAt(dst.TopPosition, 1)));
             if (src.Cards.Count == 0) _piles.RemoveAt(fromPile);
             Changed?.Invoke();
             return true;
@@ -164,37 +156,52 @@ namespace CardNarrator.Core
             return true;
         }
 
-        // hazard 用：从指定堆移除一张指定卡，堆空则删除整堆
-        public bool RemoveCardFromPile(Pile pile, int cardId)
+        static bool RemoveFirst(Pile pile, int cardId)
         {
-            if (pile == null) return false;
-            int index = -1;
-            for (int i = 0; i < pile.Cards.Count; i++)
-                if (pile.Cards[i].Id == cardId) { index = i; break; }
+            int index = pile.Cards.FindIndex(card => card.Id == cardId);
             if (index < 0) return false;
             pile.Cards.RemoveAt(index);
+            return true;
+        }
+
+        public bool RemoveCardFromPile(Pile pile, int cardId)
+        {
+            if (pile == null || !RemoveFirst(pile, cardId)) return false;
             if (pile.Cards.Count == 0) _piles.Remove(pile);
             Changed?.Invoke();
             return true;
         }
 
+        // hazard 用：从指定堆移除 count 张指定卡（优先移除靠后的副本，保留最早那张）
+        public void RemoveCardsFromPile(Pile pile, int cardId, int count)
+        {
+            if (pile == null || count <= 0) return;
+            int removed = 0;
+            for (int i = pile.Cards.Count - 1; i >= 0 && removed < count; i--)
+                if (pile.Cards[i].Id == cardId)
+                {
+                    pile.Cards.RemoveAt(i);
+                    removed++;
+                }
+            if (removed == 0) return;
+            if (pile.Cards.Count == 0) _piles.Remove(pile);
+            Changed?.Invoke();
+        }
+
         // hazard 用：从 origin 开始把整堆重新扇开——产出卡在前、剩余卡紧接其后，
         // 相邻卡间距恒为 NameStripHeight，保证多次触发也不会拉大间距。
-        // 若该堆因 consume 被清空移除，先放回桌面。
-        public void StackOntoPileTop(Pile pile, IReadOnlyList<int> ids, Vector2 origin)
+        // 同时消耗和产出时原地更新，避免空堆先移除再追加导致去重顺序变化。
+        public void StackOntoPileTop(Pile pile, IReadOnlyList<int> ids, Vector2 origin, int? consumeId = null)
         {
             if (pile == null || ids == null || ids.Count == 0) return;
             if (!_piles.Contains(pile)) _piles.Add(pile);
-            var remaining = new List<PileCard>(pile.Cards);
-            pile.Cards.Clear();
+            if (consumeId.HasValue) RemoveFirst(pile, consumeId.Value);
+            var outputs = new PileCard[ids.Count];
             for (int k = 0; k < ids.Count; k++)
-                pile.Cards.Add(new PileCard(ids[k], origin + new Vector2(0f, -PileLayout.NameStripHeight * k)));
-            for (int j = 0; j < remaining.Count; j++)
-            {
-                pile.Cards.Add(new PileCard(
-                    remaining[j].Id,
-                    origin + new Vector2(0f, -PileLayout.NameStripHeight * (ids.Count + j))));
-            }
+                outputs[k] = new PileCard(ids[k], PileLayout.PositionAt(origin, k));
+            pile.Cards.InsertRange(0, outputs);
+            for (int i = ids.Count; i < pile.Cards.Count; i++)
+                pile.Cards[i] = new PileCard(pile.Cards[i].Id, PileLayout.PositionAt(origin, i));
             Changed?.Invoke();
         }
 
@@ -202,8 +209,7 @@ namespace CardNarrator.Core
         {
             // 配方产出在原牌堆位置扇开生成一个新堆
             if (ids == null || ids.Count == 0) return;
-            _piles.Add(new Pile(position, ids));
-            Changed?.Invoke();
+            AddPile(new Pile(position, ids));
         }
     }
 }

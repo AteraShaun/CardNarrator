@@ -17,48 +17,65 @@ namespace CardNarrator.Core
 
     public static class Csv
     {
-        public static List<CsvRow> ParseAll(string text)
+        // 完整 CSV 解析（RFC 4180 风格）：逐字符状态机，
+        // 双引号内的逗号与换行都属于字段内容，因此一个数据行可以跨多个物理行。
+        // 空行与 '#' 开头的注释行跳过；Line 记录的是数据行的起始物理行号。
+        public static List<CsvRow> ParseAll(string text) => Parse(text, false);
+
+        public static string[] ParseLine(string line) => Parse(line, true)[0].Fields;
+
+        static List<CsvRow> Parse(string text, bool singleLine)
         {
             var rows = new List<CsvRow>();
-            if (string.IsNullOrWhiteSpace(text)) return rows;
-            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            for (int i = 0; i < lines.Length; i++)
+            if (!singleLine)
             {
-                var line = lines[i].Trim();
-                if (line.Length == 0 || line.StartsWith("#")) continue;
-                rows.Add(new CsvRow { Line = i + 1, Fields = ParseLine(line) });
+                if (text == null) return rows;
+                text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+                if (text.Length > 0 && text[0] == '\uFEFF') text = text.Substring(1);
             }
-            return rows;
-        }
 
-        public static string[] ParseLine(string line)
-        {
             var fields = new List<string>();
-            var current = new StringBuilder();
+            var field = new StringBuilder();
             bool inQuotes = false;
-            // 手工 CSV 解析：逗号分列，双引号内允许出现逗号（"" 表示转义的引号）
-            for (int i = 0; i < line.Length; i++)
+            int rowStartLine = 1;
+            int physicalLine = 1;
+
+            void FinishRow()
             {
-                char c = line[i];
+                fields.Add(field.ToString().Trim());
+                field.Clear();
+                bool skip = (fields.Count == 1 && fields[0].Length == 0) || fields[0].StartsWith("#");
+                if (singleLine || !skip)
+                    rows.Add(new CsvRow { Line = rowStartLine, Fields = fields.ToArray() });
+                fields.Clear();
+                rowStartLine = physicalLine;
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '\n') physicalLine++;
                 if (inQuotes)
                 {
                     if (c == '"')
                     {
-                        if (i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
+                        if (i + 1 < text.Length && text[i + 1] == '"') { field.Append('"'); i++; }
                         else inQuotes = false;
                     }
-                    else current.Append(c);
+                    else field.Append(c); // 引号内的换行与逗号都是字段内容
                 }
                 else
                 {
                     if (c == '"') inQuotes = true;
-                    else if (c == ',') { fields.Add(current.ToString().Trim()); current.Clear(); }
-                    else current.Append(c);
+                    else if (c == ',') { fields.Add(field.ToString().Trim()); field.Clear(); }
+                    else if (c == '\n' && !singleLine) FinishRow();
+                    else field.Append(c);
                 }
             }
-            if (inQuotes) throw new ImportException($"CSV 引号未闭合: {line}");
-            fields.Add(current.ToString().Trim());
-            return fields.ToArray();
+            if (inQuotes)
+                throw new ImportException(singleLine ? $"CSV 引号未闭合: {text}" : $"CSV 引号未闭合（数据行起始于第 {rowStartLine} 行）");
+            if (singleLine || fields.Count > 0 || field.Length > 0) FinishRow();
+            return rows;
         }
 
         public static List<int> ParseIdList(string field, int line, string what)

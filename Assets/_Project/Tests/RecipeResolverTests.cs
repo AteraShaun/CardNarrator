@@ -88,5 +88,44 @@ namespace CardNarrator.Core.Tests
             Assert.AreEqual(1, res.Count);
             Assert.AreEqual(42, res[0].Recipe.Outputs[0]);
         }
+
+        [Test]
+        public void MatchesAnyReportsRecipeHit()
+        {
+            var pile = new Pile(Vector2.zero, new[] { 0, 1 });
+            var recipes = new List<RecipeData> { R(100, 0, 1), R(100, 9) };
+            Assert.IsTrue(RecipeResolver.MatchesAny(pile, recipes));
+            Assert.IsFalse(RecipeResolver.MatchesAny(new Pile(Vector2.zero, new[] { 0 }), recipes));
+            Assert.IsFalse(RecipeResolver.MatchesAny(null, recipes));
+        }
+
+        [Test]
+        public void SpentOnceRecipeExcludedFromWeights()
+        {
+            var board = B(new[] { 0 });
+            var recipes = new List<RecipeData> { R(90, 0), R(10, 0) };
+            recipes[0].Id = "once1";
+            recipes[0].Once = true;
+            recipes[0].Outputs.Add(1);
+            recipes[1].Outputs.Add(2);
+            var state = new RecipeRunState();
+            state.Mark(recipes[0]);
+            // 已用掉的 once 配方被剔除后，只剩权重 10 的普通配方
+            var res = RecipeResolver.Resolve(board.Piles, recipes, new SequenceRandom(), state);
+            Assert.AreEqual(1, res.Count);
+            Assert.AreEqual(2, res[0].Recipe.Outputs[0]);
+        }
+
+        [Test]
+        public void AllOnceRecipesSpentMeansNoResolution()
+        {
+            var board = B(new[] { 0 });
+            var recipes = new List<RecipeData> { R(100, 0) };
+            recipes[0].Id = "o1";
+            recipes[0].Once = true;
+            var state = new RecipeRunState();
+            state.Mark(recipes[0]);
+            Assert.AreEqual(0, RecipeResolver.Resolve(board.Piles, recipes, new SequenceRandom(), state).Count);
+        }
     }
 }

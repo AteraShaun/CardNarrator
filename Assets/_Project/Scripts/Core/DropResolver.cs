@@ -44,14 +44,9 @@ namespace CardNarrator.Core
             if (selfD < CancelRadius)
                 return new DropDecision { Action = DropAction.Reject };
 
-            // 3. 桌面范围内 → 落成新堆（锚点夹取进范围）
+            // 3. 桌面范围内 → 落成新堆
             if (Mathf.Abs(dropPoint.x) <= tableHalf.x && Mathf.Abs(dropPoint.y) <= tableHalf.y)
-            {
-                var anchor = new Vector2(
-                    Mathf.Clamp(dropPoint.x, -tableHalf.x, tableHalf.x),
-                    Mathf.Clamp(dropPoint.y, -tableHalf.y, tableHalf.y));
-                return new DropDecision { Action = DropAction.NewPile, Anchor = anchor };
-            }
+                return new DropDecision { Action = DropAction.NewPile, Anchor = dropPoint };
 
             // 4. 超出桌面 → 弹回
             return new DropDecision { Action = DropAction.Reject };

@@ -41,8 +41,7 @@ namespace CardNarrator.Core
                     Id = id,
                     Name = row.Fields[1],
                     Image = row.Fields[2],
-                    Description = row.Fields[3],
-                    SourceLine = row.Line
+                    Description = row.Fields[3]
                 });
             }
             return cards;
@@ -55,39 +54,37 @@ namespace CardNarrator.Core
         {
             var rows = Csv.ParseAll(text);
             var recipes = new List<RecipeData>();
+            var seenIds = new HashSet<string>();
             foreach (var row in rows)
             {
-                if (row.Fields.Length > 0 && row.Fields[0] == "input") continue;
-                if (row.Fields.Length < 3)
-                    throw new ImportException($"recipes.csv 第 {row.Line} 行: 至少 3 列 (input,output,probability[,effect...])，实际 {row.Fields.Length}");
+                if (row.Fields.Length > 0 && row.Fields[0] == "id") continue;
+                if (row.Fields.Length < 5)
+                    throw new ImportException($"recipes.csv 第 {row.Line} 行: 至少 5 列 (id,input,output,probability,once[,effect...])，实际 {row.Fields.Length}");
                 var recipe = new RecipeData { SourceLine = row.Line };
-                recipe.Inputs = Csv.ParseIdList(row.Fields[0], row.Line, "输入卡牌");
-                recipe.Outputs = Csv.ParseIdList(row.Fields[1], row.Line, "输出卡牌");
-                recipe.Probability = Csv.ParseInt(row.Fields[2], row.Line, "触发几率");
+                recipe.Id = row.Fields[0].Trim();
+                if (recipe.Id.Length == 0)
+                    throw new ImportException($"recipes.csv 第 {row.Line} 行: 配方 id 不能为空");
+                if (!seenIds.Add(recipe.Id))
+                    throw new ImportException($"recipes.csv 第 {row.Line} 行: 配方 id '{recipe.Id}' 重复");
+                recipe.Inputs = Csv.ParseIdList(row.Fields[1], row.Line, "输入卡牌");
+                recipe.Outputs = Csv.ParseIdList(row.Fields[2], row.Line, "输出卡牌");
+                recipe.Probability = Csv.ParseInt(row.Fields[3], row.Line, "触发几率");
                 if (recipe.Probability < 0 || recipe.Probability > 100)
                     throw new ImportException($"recipes.csv 第 {row.Line} 行: 触发几率必须在 0-100，实际 {recipe.Probability}");
                 if (recipe.Inputs.Count == 0)
                     throw new ImportException($"recipes.csv 第 {row.Line} 行: 输入卡牌不能为空");
-                for (int i = 3; i < row.Fields.Length; i++)
+                var once = row.Fields[4].Trim();
+                if (once == "1") recipe.Once = true;
+                else if (once.Length > 0 && once != "0")
+                    throw new ImportException($"recipes.csv 第 {row.Line} 行: once 必须是 0 或 1，实际 '{once}'");
+                for (int i = 5; i < row.Fields.Length; i++)
                 {
                     var spec = EffectParser.Parse(row.Fields[i], row.Line, "recipes.csv");
                     if (spec != null) recipe.Effects.Add(spec);
                 }
                 recipes.Add(recipe);
             }
-            for (int i = 0; i < recipes.Count; i++)
-                for (int j = i + 1; j < recipes.Count; j++)
-                    if (SameMultiset(recipes[i].Inputs, recipes[j].Inputs))
-                        throw new ImportException($"recipes.csv 第 {recipes[j].SourceLine} 行: 输入组合与第 {recipes[i].SourceLine} 行重复");
             return recipes;
-        }
-
-        static bool SameMultiset(List<int> a, List<int> b)
-        {
-            if (a.Count != b.Count) return false;
-            var x = a.OrderBy(v => v).ToArray();
-            var y = b.OrderBy(v => v).ToArray();
-            return x.SequenceEqual(y);
         }
 
     }
@@ -123,13 +120,35 @@ namespace CardNarrator.Core
                 else if (consume.Length > 0 && consume != "0")
                     throw new ImportException($"hazards.csv 第 {row.Line} 行: consume 必须是 0 或 1，实际 '{consume}'");
                 h.Outputs = Csv.ParseIdList(row.Fields[5], row.Line, "输出卡牌");
+                // 第 7 列（索引 6）为 action（新格式）；旧格式无此列，默认 trigger
+                int effectStart;
+                if (row.Fields.Length >= 9)
+                {
+                    var action = row.Fields[6].Trim();
+                    if (action.Length == 0 || action == "trigger") h.Action = HazardAction.Trigger;
+                    else if (action == "remove_extra") h.Action = HazardAction.RemoveExtra;
+                    else
+                        throw new ImportException($"hazards.csv 第 {row.Line} 行: action 必须是 trigger 或 remove_extra，实际 '{action}'");
+                    effectStart = 7;
+                }
+                else
+                {
+                    effectStart = 6;
+                }
                 // effect_type / effect_param 成对出现，可多对
-                for (int i = 6; i < row.Fields.Length; i += 2)
+                for (int i = effectStart; i < row.Fields.Length; i += 2)
                 {
                     if (i + 1 >= row.Fields.Length)
                         throw new ImportException($"hazards.csv 第 {row.Line} 行: effect_param 缺失（effect_type/effect_param 必须成对）");
                     var spec = EffectParser.Parse($"{row.Fields[i]} {row.Fields[i + 1]}", row.Line, "hazards.csv");
                     if (spec != null) h.Effects.Add(spec);
+                }
+                if (h.Action == HazardAction.RemoveExtra)
+                {
+                    if (h.Scope != HazardScope.Global)
+                        throw new ImportException($"hazards.csv 第 {row.Line} 行: remove_extra 只能用于 global 范围");
+                    if (h.ConsumeOne || h.Outputs.Count > 0 || h.Effects.Count > 0)
+                        throw new ImportException($"hazards.csv 第 {row.Line} 行: remove_extra 不能同时使用 consume/output/effect");
                 }
                 hazards.Add(h);
             }
@@ -173,8 +192,7 @@ namespace CardNarrator.Core
                 {
                     Id = id,
                     Text = row.Fields[1],
-                    BackgroundKey = row.Fields[2],
-                    SourceLine = row.Line
+                    BackgroundKey = row.Fields[2]
                 });
             }
             return endings;

@@ -23,39 +23,44 @@ package "CardNarrator.Core（纯逻辑，可单测）" {
   }
   class Pile {
     +Vector2 Position
-    +List<int> CardIds
+    +List<PileCard> Cards
     +bool MatchesRecipe(recipe)
   }
+  class PileCard
   class PileLayout {
     {static} +float NameStripHeight = 54
-    {static} +Vector2 GetCardPosition(pile, index)
+    {static} +Vector2 PositionAt(anchor, index)
   }
   class Board {
     +IReadOnlyList<Pile> Piles
     +event Action Changed
-    +bool MoveTopCard(from, to)
-    +void ConsumePile(i) / SpawnStackAt(pos, ids)
+    +bool MoveStack(fromPile, fromIndex, toPile)
+    +void StackOntoPileTop(pile, ids, origin, consumeId)
+    +void SpawnStackAt(pos, ids)
   }
   interface IRandom
   class UnityRandomAdapter
   class Resolution
   class RecipeResolver {
-    {static} +List<Resolution> Resolve(piles, recipes, random)
+    {static} +List<Resolution> Resolve(piles, recipes, random, state)
   }
+  class RecipeRunState
+  class HazardResolver
   interface IEffect
   interface IEffectRegistry
   class EffectRegistry
   class EffectContext {
     +Board Board
-    +int TurnNumber
-    +Action<string> SubtitleSink / SoundSink / EndingSink
+    +Vector2? EffectOrigin
+    +Action<string, Vector2?> SubtitleSink
+    +Action<string> SoundSink / EndingSink
   }
   class SubtitleEffect
   class SoundEffect
   class DeathEffect
   class VictoryEffect
   enum TurnEventType
-  class TurnEvent
+  struct TurnEvent
   class TurnManager {
     +int TurnNumber
     +List<TurnEvent> LastEvents
@@ -65,7 +70,10 @@ package "CardNarrator.Core（纯逻辑，可单测）" {
   class PileState
   class SaveManager {
     +bool Exists
-    +void Save(Load / Delete)
+    +bool IsValid()
+    +SaveData Load()
+    +void Save(data)
+    +void Delete()
   }
   class Csv {
     {static} +List<CsvRow> ParseAll(text)
@@ -73,11 +81,13 @@ package "CardNarrator.Core（纯逻辑，可单测）" {
   }
   class CardCsvParser
   class RecipeCsvParser
+  class HazardCsvParser
   class InitialConfigParser
   class EndingsCsvParser
   class GameDatabase {
     +Dictionary<int,CardData> Cards
     +List<RecipeData> Recipes
+    +List<HazardData> Hazards
     +List<int> InitialCards
     +Dictionary<string,EndingData> Endings
     +void Validate()
@@ -97,7 +107,6 @@ package "CardNarrator.UI（表现与场景）" {
     -RectTransform _rt
     -float _dragDistance
     +void UpdatePosition()
-    +bool IsTopCard()
     +void OnBeginDrag / OnDrag / OnEndDrag
     +void OnPointerClick
   }
@@ -109,6 +118,8 @@ package "CardNarrator.UI（表现与场景）" {
     +void Show(text)
   }
   class AudioService
+  class PocketWatch
+  class PileReveal
   class CameraController
   class MainMenuController
   class EndScreenController
@@ -120,15 +131,8 @@ package "CardNarrator.UI（表现与场景）" {
 }
 
 package "CardNarrator.Editor（编辑器工具）" {
-  class ProjectBootstrapper {
-    {static} +void BuildAll()
-    -CreateMainMenuScene / CreateGameScene / CreateEndScene
-  }
-  class ArtGenerator {
-    {static} +void GenerateAll()
-  }
-  class AudioGenerator {
-    {static} +void GenerateAll()
+  class CsvRefresher {
+    {static} +void RefreshAll()
   }
 }
 
@@ -141,17 +145,24 @@ GameController --> CardView : 创建与刷新
 GameController --> DescriptionPresenter
 GameController --> SubtitlePresenter
 GameController --> AudioService
+GameController --> PocketWatch
+GameController --> PileReveal
+PileReveal --> CardView
 
 Board o-- Pile
+Pile *-- PileCard
+Pile ..> PileLayout
 Board ..> PileLayout
 CardView ..> Board : 只读位置与模型
-CardView ..> PileLayout
+PileReveal ..> PileLayout
 CardView --> CardData
 CardView ..> GameController : 拖拽放置/描述请求
-CardView ..> DescriptionPresenter
 
 TurnManager --> Board
 TurnManager --> RecipeResolver
+TurnManager --> HazardResolver
+TurnManager --> RecipeRunState
+RecipeResolver ..> RecipeRunState
 TurnManager --> IEffectRegistry
 TurnManager --> EffectContext
 TurnManager ..> IRandom
@@ -171,10 +182,12 @@ TurnEvent --> TurnEventType
 
 GameDatabase --> CardCsvParser
 GameDatabase --> RecipeCsvParser
+GameDatabase --> HazardCsvParser
 GameDatabase --> InitialConfigParser
 GameDatabase --> EndingsCsvParser
 CardCsvParser ..> Csv
 RecipeCsvParser ..> Csv
+HazardCsvParser ..> Csv
 InitialConfigParser ..> Csv
 EndingsCsvParser ..> Csv
 CardCsvParser ..> ImportException
@@ -183,11 +196,7 @@ RecipeCsvParser ..> ImportException
 SaveManager --> SaveData
 SaveData o-- PileState
 
-ProjectBootstrapper --> GameController : 场景装配
-ProjectBootstrapper --> MainMenuController
-ProjectBootstrapper --> EndScreenController
-ProjectBootstrapper ..> ArtGenerator
-ProjectBootstrapper ..> AudioGenerator
+CsvRefresher ..> GameDatabase : 校验 CSV 数据
 MainMenuController ..> SaveManager
 MainMenuController ..> SceneTransfer
 EndScreenController ..> SceneTransfer

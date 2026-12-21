@@ -28,6 +28,7 @@ namespace CardNarrator.Core
     {
         public int turnNumber = 1;
         public List<PileState> piles = new List<PileState>();
+        public List<string> firedRecipes = new List<string>();
     }
 
     public class SaveManager
@@ -44,15 +45,17 @@ namespace CardNarrator.Core
 
         // 格式是否完整可用：存在、可解析、每堆 positions 与 ids 数量一致且非空。
         // 旧格式（只有 x/y 锚点、无逐卡位置）会被判为无效。
-        public bool IsValid()
+        public bool IsValid() => ReadValidSave() != null;
+
+        SaveData ReadValidSave()
         {
-            if (!Exists) return false;
+            if (!Exists) return null;
             try
             {
                 var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(Path));
-                return data != null && IsWellFormed(data);
+                return data != null && IsWellFormed(data) ? data : null;
             }
-            catch { return false; }
+            catch { return null; }
         }
 
         // 每回合结束由 GameController 调用；触发结局时删除存档
@@ -61,22 +64,9 @@ namespace CardNarrator.Core
         // 读取合法存档；旧格式或损坏的档直接删除并返回 null（旧档作废）
         public SaveData Load()
         {
-            if (!Exists) return null;
-            try
-            {
-                var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(Path));
-                if (data == null || !IsWellFormed(data))
-                {
-                    Delete();
-                    return null;
-                }
-                return data;
-            }
-            catch
-            {
-                Delete();
-                return null;
-            }
+            var data = ReadValidSave();
+            if (data == null) Delete();
+            return data;
         }
 
         static bool IsWellFormed(SaveData data)

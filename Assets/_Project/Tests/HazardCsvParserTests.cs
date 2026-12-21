@@ -44,14 +44,33 @@ namespace CardNarrator.Core.Tests
         }
 
         [Test]
+        public void ParsesRemoveExtraAction()
+        {
+            var text = Header + "17,global,2,100,0,,remove_extra,,\n";
+            var hazards = new HazardCsvParser().Parse(text);
+            Assert.AreEqual(1, hazards.Count);
+            Assert.AreEqual(HazardAction.RemoveExtra, hazards[0].Action);
+            Assert.AreEqual(HazardScope.Global, hazards[0].Scope);
+        }
+
+        [Test]
+        public void RejectsRemoveExtraWithPileScopeOrEffects()
+        {
+            Assert.Throws<ImportException>(() => new HazardCsvParser().Parse(
+                Header + "17,pile,2,100,0,,remove_extra,,\n"));
+            Assert.Throws<ImportException>(() => new HazardCsvParser().Parse(
+                Header + "17,global,2,100,0,,remove_extra,subtitle,文字\n"));
+        }
+
+        [Test]
         public void DatabaseRejectsUnknownHazardCardAndEnding()
         {
             const string cards = "id,name,image,description\n0,a,,\n1,b,,\n";
             const string endings = "id,text,background_key\nok_end,text,death_red\n";
             Assert.Throws<ImportException>(() => GameDatabase.Load(
-                cards, "input,output,probability\n", Header + "9,pile,1,10,1,,death,ok_end\n", "", endings));
+                cards, "id,input,output,probability,once,effects\n", Header + "9,pile,1,10,1,,death,ok_end\n", "", endings));
             Assert.Throws<ImportException>(() => GameDatabase.Load(
-                cards, "input,output,probability\n", Header + "1,pile,1,10,1,,death,missing\n", "", endings));
+                cards, "id,input,output,probability,once,effects\n", Header + "1,pile,1,10,1,,death,missing\n", "", endings));
         }
     }
 }

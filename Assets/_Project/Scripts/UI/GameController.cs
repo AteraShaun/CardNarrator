@@ -21,17 +21,22 @@ namespace CardNarrator.UI
         public RectTransform CardRoot;
         public Button TurnButton;
         public Text TurnText;
+        public PocketWatch Watch;
+        public PileReveal Reveal;
         public Text ErrorText;
         public SubtitlePresenter Subtitle;
         public DescriptionPresenter Description;
         public AudioService Audio;
         public Sprite CardFrame;
-        public Sprite[] Icons = new Sprite[8];
+        public Sprite[] Icons = System.Array.Empty<Sprite>();
 
         public bool InputEnabled { get; private set; } = true;
 
-        // 桌面范围 = 画布 3000x2000 的一半，与引导脚本里的世界画布尺寸一致
+        // 桌面范围为 Game 场景中 3000×2000 世界画布的一半。
         static readonly Vector2 TableHalf = new Vector2(1500f, 1000f);
+        // 配方命中提示：金色脉冲颜色与时长
+        static readonly Color MatchPulseColor = new Color(1f, 0.84f, 0.35f);
+        const float MatchPulseDuration = 1.2f;
 
         GameDatabase _db;
         Board _board;
@@ -68,8 +73,6 @@ namespace CardNarrator.UI
             }
 
             _board = new Board();
-            // 模型每次变化 → 全量重建视图（demo 规模下的最简同步方案）
-            _board.Changed += RefreshViews;
 
             // 效果注册表：CSV 里的类型字符串在这里映射到具体效果类
             var registry = new EffectRegistry();
@@ -80,15 +83,16 @@ namespace CardNarrator.UI
 
             _turnManager = new TurnManager(_board, _db.Recipes, _db.Hazards, new UnityRandomAdapter(), registry);
             // 三个 sink 把"效果要做什么"接到真实实现：弹字幕、播音效、切结局
-            _turnManager.Context.SubtitleSink = (text, origin) => { if (Subtitle != null) Subtitle.Show(text, origin); };
+            _turnManager.Context.SubtitleSink = (text, _) => { if (Subtitle != null) Subtitle.Show(text); };
             _turnManager.Context.SoundSink = file => { if (Audio != null) Audio.Play(file); };
             _turnManager.Context.EndingSink = OnEnding;
 
             // "继续"读档；否则按初始配置摆好固定开局
-            if (SceneTransfer.ContinueFromSave && _save.IsValid())
+            var data = SceneTransfer.ContinueFromSave ? _save.Load() : null;
+            if (data != null)
             {
-                var data = _save.Load();
                 _turnManager.SetTurnNumber(data.turnNumber);
+                _turnManager.RunState.Restore(data.firedRecipes);
                 var piles = new List<Pile>();
                 foreach (var ps in data.piles)
                 {
@@ -101,8 +105,6 @@ namespace CardNarrator.UI
             }
             else
             {
-                // 旧档作废：继续但存档无效时直接开新局
-                if (SceneTransfer.ContinueFromSave) _save.Delete();
                 var positions = new[]
                 {
                     new Vector2(-600f, -150f), new Vector2(-200f, -150f),
@@ -114,7 +116,10 @@ namespace CardNarrator.UI
                     _board.AddPile(new Pile(pos, new[] { _db.InitialCards[i] }));
                 }
             }
+            // 开局和读档一次摆好。回合中配方和事件会连续改动同一堆，只画最终结果。
+            _board.Changed += OnBoardChanged;
             RefreshViews();
+            Watch.SetHour(_turnManager.TurnNumber);
             TurnButton.onClick.AddListener(() => StartCoroutine(EndTurnRoutine()));
             TurnText.text = "回合 " + _turnManager.TurnNumber;
             if (Description != null) Description.Hide();
@@ -132,7 +137,7 @@ namespace CardNarrator.UI
 
         IEnumerator GotoEnd(string endingId)
         {
-            yield return new WaitForSeconds(1.4f);
+            yield return new WaitForSecondsRealtime(1.4f);
             SceneTransfer.EndingId = endingId;
             SceneManager.LoadScene("End");
         }
@@ -142,24 +147,30 @@ namespace CardNarrator.UI
             if (!InputEnabled || _endingFired) yield break;
             // 结算期间锁输入，防止玩家在模型变化中途继续拖牌
             InputEnabled = false;
+            TurnButton.interactable = false;
             if (Description != null) Description.Hide();
+            Reveal.Capture(_board.Piles);
+            int hour = _turnManager.TurnNumber;
             _turnManager.EndTurn();
-            // 逐事件留 0.35 秒节奏，让玩家看得清每一堆发生了什么
-            foreach (var ev in _turnManager.LastEvents)
+            if (_refreshPending)
             {
-                if (_endingFired) yield break;
-                yield return new WaitForSeconds(0.35f);
+                RefreshViews();
+                Reveal.PlayRecipeOutputs(_board.Piles, _pileViews);
             }
-            if (!_endingFired)
-            {
-                TurnText.text = "回合 " + _turnManager.TurnNumber;
-                // 回合结束自动存档（牌堆构成与位置、回合数）
-                var data = new SaveData { turnNumber = _turnManager.TurnNumber };
-                foreach (var pile in _board.Piles)
-                    data.piles.Add(new PileState(pile.Cards));
-                _save.Save(data);
-                InputEnabled = true;
-            }
+            // 即使本轮触发结局，也让两根指针走完，和烟雾同时播放。
+            var ticking = StartCoroutine(Watch.Advance(hour));
+            // 结局路径由 OnEnding 自行锁输入、删档并延时切场景
+            if (_endingFired) yield break;
+            TurnText.text = "回合 " + _turnManager.TurnNumber;
+            // 回合结束自动存档（牌堆构成与位置、回合数）
+            var data = new SaveData { turnNumber = _turnManager.TurnNumber };
+            data.firedRecipes = _turnManager.RunState.Snapshot();
+            foreach (var pile in _board.Piles)
+                data.piles.Add(new PileState(pile.Cards));
+            _save.Save(data);
+            yield return ticking;
+            TurnButton.interactable = true;
+            InputEnabled = true;
         }
 
         public void OnCardDropped(CardView view, Vector2 localPosition)
@@ -171,19 +182,54 @@ namespace CardNarrator.UI
             switch (decision.Action)
             {
                 case DropAction.StackOntoPile:
+                {
+                    // 动作前捕获目标堆引用；MoveStack 后由 Changed 同步刷新视图
+                    var target = _board.GetPile(decision.TargetPile);
                     _board.MoveStack(view.PileIndex, view.CardIndex, decision.TargetPile);
+                    HighlightPile(target);
                     break;
+                }
                 case DropAction.NewPile:
+                {
+                    var source = _board.GetPile(view.PileIndex);
+                    bool wholePile = view.CardIndex == 0;
                     _board.MoveStackToNewPile(view.PileIndex, view.CardIndex, decision.Anchor);
+                    // 整堆平移仍是原堆；拆堆则是新追加的末位堆
+                    var target = wholePile ? source : _board.Piles[_board.Piles.Count - 1];
+                    HighlightPile(target);
                     break;
+                }
                 default:
                     RefreshViews(); // 弹回原位（模型未变，刷新即还原）
                     break;
             }
         }
 
+        // 玩家刚形成的目标堆命中配方时，整堆做一次金色脉冲
+        void HighlightPile(Pile pile)
+        {
+            if (pile == null) return;
+            int index = -1;
+            for (int i = 0; i < _board.Piles.Count; i++)
+                if (ReferenceEquals(_board.Piles[i], pile)) { index = i; break; }
+            if (index < 0) return;
+            if (!RecipeResolver.MatchesAny(pile, _db.Recipes, _turnManager.RunState)) return;
+            foreach (var v in _pileViews[index])
+                v.Pulse(MatchPulseColor, MatchPulseDuration);
+        }
+
+        bool _refreshPending;
+
+        void OnBoardChanged()
+        {
+            if (_turnManager.Resolving) _refreshPending = true;
+            else RefreshViews();
+        }
+
         void RefreshViews()
         {
+            _refreshPending = false;
+            Reveal.Clear();
             // 销毁所有卡牌视图，按当前模型全量重建（简单可靠，规模大了再换增量更新）
             if (CardRoot == null) return;
             for (int i = CardRoot.childCount - 1; i >= 0; i--)

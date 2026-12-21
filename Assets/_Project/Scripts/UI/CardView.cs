@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -10,6 +11,7 @@ namespace CardNarrator.UI
     // 位置永远从 Board + PileLayout 派生；拖拽时的浮空只是临时表现，不进模型。
     public class CardView : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
     {
+        public const float Width = 180f;
         public CardData Data;
         public Board Board;
         public int PileIndex;
@@ -19,6 +21,7 @@ namespace CardNarrator.UI
         RectTransform _rt;
         Canvas _canvas;
         CanvasGroup _group;
+        Image _frame;
         // 本次拖拽所带的整组视图（本卡 + 叠在它上面的卡）
         List<CardView> _subStack;
         // 抓取点与卡中心的偏移：拖拽全程保持，避免卡牌瞬移把中心吸到鼠标上
@@ -37,31 +40,43 @@ namespace CardNarrator.UI
             var go = new GameObject("Card_" + data.Id, typeof(RectTransform), typeof(CanvasGroup), typeof(Image), typeof(CardView));
             go.transform.SetParent(parent, false);
             var rt = (RectTransform)go.transform;
-            rt.sizeDelta = new Vector2(180f, 270f);
-            go.GetComponent<Image>().sprite = controller.CardFrame;
+            rt.sizeDelta = new Vector2(Width, 270f);
+            var frame = go.GetComponent<Image>();
+            frame.sprite = controller.CardFrame;
 
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             iconGo.transform.SetParent(go.transform, false);
             var iconRt = (RectTransform)iconGo.transform;
-            iconRt.anchorMin = iconRt.anchorMax = new Vector2(0.5f, 0.5f);
-            iconRt.sizeDelta = new Vector2(120f, 120f);
-            iconRt.anchoredPosition = new Vector2(0f, 15f);
-            iconGo.GetComponent<Image>().sprite = controller.GetIcon(data.Id);
+            // 150 × 175 的竖幅插画，避开顶部卡名、两侧麦穗和底部印记。
+            iconRt.anchorMin = Vector2.zero;
+            iconRt.anchorMax = Vector2.one;
+            iconRt.offsetMin = new Vector2(15f, 30f);
+            iconRt.offsetMax = new Vector2(-15f, -65f);
+            var icon = iconGo.GetComponent<Image>();
+            icon.sprite = controller.GetIcon(data.Id);
+            icon.preserveAspect = true;
 
             var nameGo = new GameObject("Name", typeof(RectTransform), typeof(Text));
             nameGo.transform.SetParent(go.transform, false);
             var nameRt = (RectTransform)nameGo.transform;
             nameRt.anchorMin = new Vector2(0.5f, 1f);
             nameRt.anchorMax = new Vector2(0.5f, 1f);
-            nameRt.sizeDelta = new Vector2(170f, 50f);
+            // 世界画布会随镜头放大，按两倍分辨率生成字形，保持近看清晰。
+            const int textScale = 2;
+            nameRt.sizeDelta = new Vector2(158f, 50f) * textScale;
+            nameRt.localScale = Vector3.one / textScale;
             nameRt.anchoredPosition = new Vector2(0f, -27f);
             var nameText = nameGo.GetComponent<Text>();
             nameText.font = FontService.Get();
             nameText.text = data.Name;
-            nameText.fontSize = 26;
+            nameText.fontSize = 26 * textScale;
             nameText.alignment = TextAnchor.MiddleCenter;
             nameText.color = new Color(0.12f, 0.09f, 0.06f, 1f);
             nameText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // 叠牌时只露出一行标题，按实际字宽缩小长卡名，保留两侧边距。
+            float titleWidth = nameText.preferredWidth;
+            if (titleWidth > nameRt.rect.width)
+                nameText.fontSize = Mathf.Max(1, Mathf.FloorToInt(nameText.fontSize * nameRt.rect.width / titleWidth));
 
             var view = go.GetComponent<CardView>();
             view.Data = data;
@@ -72,8 +87,33 @@ namespace CardNarrator.UI
             view._rt = rt;
             view._canvas = controller.TableCanvas;
             view._group = go.GetComponent<CanvasGroup>();
+            view._frame = frame;
             view.UpdatePosition();
             return view;
+        }
+
+        Coroutine _pulse;
+
+        // 配方命中提示：整张卡框闪一次金色并渐隐回原色；
+        // 再次触发时先停掉旧脉冲，避免叠加闪烁
+        public void Pulse(Color color, float duration)
+        {
+            if (_pulse != null) StopCoroutine(_pulse);
+            _pulse = StartCoroutine(PulseRoutine(color, duration));
+        }
+
+        IEnumerator PulseRoutine(Color color, float duration)
+        {
+            _frame.color = color;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                _frame.color = Color.Lerp(color, Color.white, t / duration);
+                yield return null;
+            }
+            _frame.color = Color.white;
+            _pulse = null;
         }
 
         public void UpdatePosition()
@@ -91,10 +131,17 @@ namespace CardNarrator.UI
 
         public Vector2 GetAnchoredPosition() => _rt.anchoredPosition;
 
-        public void SetAnchoredPosition(Vector2 position) => _rt.anchoredPosition = position;
+        // 浮现时的偏移仅属于视图。进度到 1 时回到模型中的精确落点。
+        public void SetReveal(float progress)
+        {
+            _group.alpha = progress;
+            _rt.localScale = Vector3.one * Mathf.Lerp(0.92f, 1f, progress);
+            _rt.anchoredPosition = Board.GetPile(PileIndex).Cards[CardIndex].Position
+                + Vector2.down * (24f * (1f - progress));
+        }
 
         // 设置本卡相对画布的 z 抬升（浮空效果），x/y 不受影响
-        public void SetLift(float z)
+        void SetLift(float z)
         {
             var p = _rt.localPosition;
             p.z = z;
@@ -105,6 +152,7 @@ namespace CardNarrator.UI
         {
             // 回合结算中禁止操作；任意卡都可拖，并带动叠在它上面的整组卡
             if (!Controller.InputEnabled) return;
+            Controller.Reveal.Finish();
             _subStack = Controller.GetSubStackViews(this);
             _dragging = true;
             _dragDistance = 0f;
@@ -112,16 +160,15 @@ namespace CardNarrator.UI
             // 记录抓取偏移：卡牌保持被抓时的相对位置，不瞬移到鼠标中心
             _grabOffset = _rt.anchoredPosition - _pointerDown;
             // 拖拽中的表现：整组一起 z 轴浮空；被拖的卡半透明、不挡射线、置顶渲染
-            if (_subStack != null)
-                foreach (var v in _subStack)
-                    v.SetLift(DragZ);
             _group.alpha = 0.9f;
             _group.blocksRaycasts = false;
             // 按组内原顺序把整组作为一个连续块移到最上层：
             // 既保证整组压在静止卡之上，又保持组内"后叠的卡压住先叠卡下半部"的扇面关系
-            if (_subStack != null)
-                foreach (var v in _subStack)
-                    v._rt.SetAsLastSibling();
+            foreach (var v in _subStack)
+            {
+                v.SetLift(DragZ);
+                v._rt.SetAsLastSibling();
+            }
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -135,9 +182,8 @@ namespace CardNarrator.UI
             // 卡中心 = 鼠标位置 + 抓取偏移，手感是"捏着抓到的那一点拖"
             _rt.anchoredPosition = local + _grabOffset;
             // 组内其他卡同步平移，保持相对间距
-            if (_subStack != null)
-                foreach (var v in _subStack)
-                    if (v != this) v.SetAnchoredPosition(v.GetAnchoredPosition() + delta);
+            foreach (var v in _subStack)
+                if (v != this) v._rt.anchoredPosition += delta;
         }
 
         public void OnEndDrag(PointerEventData eventData)
@@ -145,9 +191,8 @@ namespace CardNarrator.UI
             if (!_dragging) return;
             _dragging = false;
             // 整组 z 抬升归零
-            if (_subStack != null)
-                foreach (var v in _subStack)
-                    v.SetLift(0f);
+            foreach (var v in _subStack)
+                v.SetLift(0f);
             _subStack = null;
             // 恢复常态外观，把落点交给控制器做"能不能放"的裁决
             _group.alpha = 1f;
@@ -159,8 +204,8 @@ namespace CardNarrator.UI
         public void OnPointerClick(PointerEventData eventData)
         {
             // uGUI 拖完也会补发点击，这里用位移阈值把它过滤掉
-            if (_dragDistance > ClickThreshold) return;
-            Controller.ShowDescription(Data, _rt.anchoredPosition);
+            if (!Controller.InputEnabled || _dragDistance > ClickThreshold) return;
+            Controller.ShowDescription(Data, GetAnchoredPosition());
         }
 
         Vector2 ToLocal(PointerEventData eventData)

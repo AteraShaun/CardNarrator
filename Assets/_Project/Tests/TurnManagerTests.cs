@@ -66,17 +66,34 @@ namespace CardNarrator.Core.Tests
         }
 
         [Test]
-        public void FailureKeepsPileIntact()
+        public void SingleMatchTriggersRegardlessOfProbability()
         {
+            // 选中即触发：唯一匹配的配方即使概率只有 10 也必然生效
             var board = new Board();
-            board.AddPile(new Pile(new Vector2(3f, 4f), new[] { 7 }));
-            var (manager, _, _, _) = Make(board, R(10, new[] { 7 }, new int[0]), new SequenceRandom(50), new SubtitleEffect());
+            board.AddPile(new Pile(Vector2.zero, new[] { 7 }));
+            var (manager, _, _, _) = Make(board, R(10, new[] { 7 }, new[] { 7, 9 }),
+                new SequenceRandom(), new RecordingEffect());
             manager.EndTurn();
             Assert.AreEqual(1, board.Piles.Count);
-            CollectionAssert.AreEqual(new[] { 7 }, board.Piles[0].Ids);
-            Assert.AreEqual(1, manager.LastEvents.Count);
-            Assert.AreEqual(TurnEventType.Failed, manager.LastEvents[0].Type);
-            Assert.AreEqual(2, manager.TurnNumber);
+            CollectionAssert.AreEqual(new List<int> { 7, 9 }, board.Piles[0].Ids);
+        }
+
+        [Test]
+        public void WeightedSelectionFiresImmediately()
+        {
+            // 同输入两条配方：概率只当权重，选中即产出，没有第二次掷骰
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 0 }));
+            var recipes = new List<RecipeData>
+            {
+                R(50, new[] { 0 }, new[] { 1 }),
+                R(50, new[] { 0 }, new[] { 2 })
+            };
+            var manager = new TurnManager(board, recipes, new List<HazardData>(),
+                new SequenceRandom(0), new FakeRegistry { Effect = new RecordingEffect() });
+            manager.EndTurn();
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 1 }, board.Piles[0].Ids);
         }
 
         [Test]
@@ -271,6 +288,94 @@ namespace CardNarrator.Core.Tests
             manager.EndTurn();
             Assert.AreEqual(1, board.Piles.Count);
             CollectionAssert.AreEqual(new List<int> { 3, 1 }, board.Piles[0].Ids);
+        }
+
+        [Test]
+        public void RemoveExtraHazardKeepsSingleCopy()
+        {
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 17, 20 }));
+            board.AddPile(new Pile(new Vector2(200f, 0f), new[] { 17, 17 }));
+            var hazards = new List<HazardData>
+            {
+                H(17, HazardScope.Global, 2, 100, false, null),
+                H(20, HazardScope.Global, 2, 100, false, null)
+            };
+            hazards[0].Action = HazardAction.RemoveExtra;
+            hazards[1].Action = HazardAction.RemoveExtra;
+            var (manager, _, _, _) = Make(board, R(0, new[] { 9 }, new int[0]),
+                new SequenceRandom(), new RecordingEffect(), hazards);
+            manager.EndTurn();
+            // 17 保留 A 堆最早一张；B 堆两张 17 全移除后整堆消失；20 仅一张不动
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 17, 20 }, board.Piles[0].Ids);
+        }
+
+        [Test]
+        public void OnceRecipeFiresOnlyOnceAcrossTurns()
+        {
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 0 }));
+            var recipe = R(100, new[] { 0 }, new[] { 0 });
+            recipe.Id = "o1";
+            recipe.Once = true;
+            var (manager, _, _, _) = Make(board, recipe, new SequenceRandom(), new RecordingEffect());
+            manager.EndTurn();
+            Assert.AreEqual(2, manager.LastEvents.Count); // Consumed + Spawned
+            manager.EndTurn();
+            Assert.AreEqual(0, manager.LastEvents.Count); // 已用掉，不再结算
+            Assert.AreEqual(1, board.Piles.Count);
+        }
+
+        [Test]
+        public void OnceRecipeSameTurnDoubleMatchOnlyFirstFires()
+        {
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 0 }));
+            board.AddPile(new Pile(new Vector2(300f, 0f), new[] { 0 }));
+            var recipe = R(100, new[] { 0 }, new[] { 1 });
+            recipe.Id = "o1";
+            recipe.Once = true;
+            var (manager, _, _, _) = Make(board, recipe, new SequenceRandom(), new RecordingEffect());
+            manager.EndTurn();
+            Assert.AreEqual(2, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 0 }, board.Piles[0].Ids); // 第二个堆未触发
+            CollectionAssert.AreEqual(new List<int> { 1 }, board.Piles[1].Ids); // 第一个堆产出
+        }
+
+        [Test]
+        public void NonOnceRecipeFiresEveryTurn()
+        {
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 0 }));
+            var recipe = R(100, new[] { 0 }, new[] { 0 });
+            var (manager, _, _, _) = Make(board, recipe, new SequenceRandom(), new RecordingEffect());
+            manager.EndTurn();
+            manager.EndTurn();
+            Assert.AreEqual(2, manager.LastEvents.Count);
+        }
+
+        [Test]
+        public void RemoveExtraSweepsCopiesCreatedByHazard()
+        {
+            // 机会 hazard 产出 5 27，而 27 是唯一卡：
+            // 执行后的清扫应把多出的 27 在同一回合收敛掉
+            var board = new Board();
+            board.AddPile(new Pile(Vector2.zero, new[] { 5 }));
+            board.AddPile(new Pile(new Vector2(300f, 0f), new[] { 27 }));
+            var hazards = new List<HazardData>
+            {
+                H(5, HazardScope.Pile, 1, 100, true, new[] { 5, 27 },
+                    new EffectSpec { Type = "subtitle", Parameter = "x" }),
+                H(27, HazardScope.Global, 2, 100, false, null)
+            };
+            hazards[1].Action = HazardAction.RemoveExtra;
+            var (manager, _, _, _) = Make(board, R(0, new[] { 9 }, new int[0]),
+                new SequenceRandom(0), new SubtitleEffect(), hazards);
+            manager.EndTurn();
+            // 机会堆变为 [5,27]；原 27 堆被清扫移除；本回合结束时仅一张 27
+            Assert.AreEqual(1, board.Piles.Count);
+            CollectionAssert.AreEqual(new List<int> { 5, 27 }, board.Piles[0].Ids);
         }
     }
 }

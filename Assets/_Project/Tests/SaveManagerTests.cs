@@ -33,6 +33,7 @@ namespace CardNarrator.Core.Tests
             };
             var data = new SaveData { turnNumber = 7 };
             data.piles.Add(new PileState(cards));
+            data.firedRecipes.Add("r_02");
             manager.Save(data);
             Assert.IsTrue(manager.IsValid());
             var loaded = manager.Load();
@@ -41,6 +42,7 @@ namespace CardNarrator.Core.Tests
             CollectionAssert.AreEqual(new List<int> { 0, 1 }, loaded.piles[0].ids);
             Assert.AreEqual(new Vector2(3.5f, -4.25f), loaded.piles[0].positions[0]);
             Assert.AreEqual(new Vector2(3.5f, -58.25f), loaded.piles[0].positions[1]);
+            CollectionAssert.AreEqual(new List<string> { "r_02" }, loaded.firedRecipes);
             manager.Delete();
             Assert.IsFalse(manager.Exists);
         }
@@ -54,6 +56,17 @@ namespace CardNarrator.Core.Tests
             Assert.IsFalse(manager.IsValid());
             Assert.IsNull(manager.Load());
             Assert.IsFalse(manager.Exists); // Load 顺带删除旧档
+        }
+
+        [Test]
+        public void CheckingInvalidSaveDoesNotDeleteItUntilLoad()
+        {
+            var manager = new SaveManager(_path);
+            File.WriteAllText(_path, "{");
+            Assert.IsFalse(manager.IsValid());
+            Assert.IsTrue(manager.Exists);
+            Assert.IsNull(manager.Load());
+            Assert.IsFalse(manager.Exists);
         }
 
         [Test]

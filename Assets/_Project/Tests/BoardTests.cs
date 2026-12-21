@@ -127,6 +127,23 @@ namespace CardNarrator.Core.Tests
         }
 
         [Test]
+        public void SimultaneousConsumeAndSpawnPreservesPileOrderAndNotifiesOnce()
+        {
+            var board = new Board();
+            var pile = new Pile(Vector2.zero, new[] { 5 });
+            board.AddPile(pile);
+            board.AddPile(new Pile(Vector2.right, new[] { 27 }));
+            int changes = 0;
+            board.Changed += () => changes++;
+
+            board.StackOntoPileTop(pile, new[] { 5, 27 }, Vector2.zero, consumeId: 5);
+
+            Assert.AreEqual(1, changes);
+            Assert.AreSame(pile, board.Piles[0]);
+            CollectionAssert.AreEqual(new[] { 5, 27 }, pile.Ids);
+        }
+
+        [Test]
         public void SpawnStackAtFansPositions()
         {
             var board = new Board();

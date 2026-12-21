@@ -16,7 +16,7 @@ namespace CardNarrator.UI
         public float FieldOfView = 24f;
         public float MinHeight = 6f;      // 相机离桌面最近 = 最大放大
         public float MaxHeight = 24f;     // 相机离桌面最远 = 最大缩小（拉远时屏幕远端会露出桌面外，属预期）
-        public float StartHeight = 10.5f; // 初始高度，视野与之前正交相机接近
+        public float StartHeight = 18.5f; // 16:9 开局能看到右下角的怀表和桌沿
         public float ZoomStep = 1.2f;     // 每格滚轮改变的高度
         public float MoveSpeed = 0.5f;    // WASD 移动速度系数（实际速度 = 系数 x 当前高度，屏幕手感一致）
         public Vector2 BoundsHalf = new Vector2(15f, 10f); // 桌面范围一半（世界单位）
@@ -36,7 +36,8 @@ namespace CardNarrator.UI
             _cam.nearClipPlane = 0.3f;
             _cam.farClipPlane = 200f;
             _target = new Vector2(transform.position.x, transform.position.y);
-            _height = StartHeight;
+            // 只在开局补偿窄屏的水平视野，之后由玩家自由缩放和平移。
+            _height = Mathf.Clamp(StartHeight * Mathf.Max(1f, (16f / 9f) / _cam.aspect), MinHeight, MaxHeight);
             ApplyTransform();
         }
 

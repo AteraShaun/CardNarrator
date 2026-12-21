@@ -34,7 +34,6 @@ namespace CardNarrator.Core
         // 效果的"工具箱"：效果类不自己找单例，只使用注入给它的能力。
         // 未来新效果需要新能力时往这里加字段即可，IEffect 签名不用变。
         public Board Board;
-        public int TurnNumber;
         // 触发本次效果的牌堆位置（TurnManager 在执行效果前写入）；null 表示无触发位置
         public Vector2? EffectOrigin;
         // 三个 sink 由 UI 层注入真实实现；测试里可以换成记录器

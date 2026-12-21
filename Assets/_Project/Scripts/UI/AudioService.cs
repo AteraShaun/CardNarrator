@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace CardNarrator.UI
 {
-    // 音效服务：从 Resources/Generated 加载启动时合成的占位音效，可整体替换
+    // 按数据表中的文件名从 Resources/Generated 加载音效。
     [RequireComponent(typeof(AudioSource))]
     public class AudioService : MonoBehaviour
     {

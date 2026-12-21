@@ -67,5 +67,60 @@ namespace CardNarrator.Core.Tests
                 new List<HazardData> { H(3, HazardScope.Pile, 1, 50) }, new SequenceRandom(50));
             Assert.AreEqual(0, triggers.Count);
         }
+
+        [Test]
+        public void UniqueRuleKeepsFirstCopyAndTrimsExtras()
+        {
+            var first = new Pile(new Vector2(10f, 0f), new[] { 17 });
+            var second = new Pile(new Vector2(20f, 0f), new[] { 17, 17 });
+            var piles = new List<Pile> { first, second };
+            var hazard = H(17, HazardScope.Global, 2, 100);
+            hazard.Action = HazardAction.RemoveExtra;
+            var triggers = HazardResolver.Resolve(piles,
+                new List<HazardData> { hazard }, new SequenceRandom());
+            Assert.AreEqual(1, triggers.Count);
+            Assert.AreEqual(1, triggers[0].Removals.Count);
+            Assert.AreSame(second, triggers[0].Removals[0].Pile);
+            Assert.AreEqual(2, triggers[0].Removals[0].Count);
+        }
+
+        [Test]
+        public void UniqueRuleKeepsFirstCopyWithinOnePile()
+        {
+            var pile = new Pile(Vector2.zero, new[] { 17, 17 });
+            var hazard = H(17, HazardScope.Global, 2, 100);
+            hazard.Action = HazardAction.RemoveExtra;
+            var triggers = HazardResolver.Resolve(new List<Pile> { pile },
+                new List<HazardData> { hazard }, new SequenceRandom());
+            Assert.AreEqual(1, triggers.Count);
+            Assert.AreEqual(1, triggers[0].Removals[0].Count);
+        }
+
+        [Test]
+        public void UniqueRuleDoesNothingBelowThreshold()
+        {
+            var piles = new List<Pile> { new Pile(Vector2.zero, new[] { 17 }) };
+            var hazard = H(17, HazardScope.Global, 2, 100);
+            hazard.Action = HazardAction.RemoveExtra;
+            var triggers = HazardResolver.Resolve(piles,
+                new List<HazardData> { hazard }, new SequenceRandom());
+            Assert.AreEqual(0, triggers.Count);
+        }
+
+        [Test]
+        public void ResolveRemoveExtraPlansRemovals()
+        {
+            var first = new Pile(Vector2.zero, new[] { 27 });
+            var second = new Pile(new Vector2(10f, 0f), new[] { 27, 27 });
+            var hazard = H(27, HazardScope.Global, 2, 100);
+            hazard.Action = HazardAction.RemoveExtra;
+            var plans = HazardResolver.ResolveRemoveExtra(
+                new List<Pile> { first, second }, new List<HazardData> { hazard });
+            Assert.AreEqual(1, plans.Count);
+            Assert.AreEqual(27, plans[0].CardId);
+            Assert.AreEqual(1, plans[0].Removals.Count);
+            Assert.AreSame(second, plans[0].Removals[0].Pile);
+            Assert.AreEqual(2, plans[0].Removals[0].Count);
+        }
     }
 }
