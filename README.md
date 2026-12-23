@@ -6,6 +6,6 @@
 
 -类似《密教模拟器》的简单叙事游戏。
 
--此项目用于练习面向对象编程和git管理。
+-此项目用于练习面向对象编程和git管理，尝试使用了DI和MVC。
 
--代码使用deepseek v4-1 flash实现，美术和动画使用GPT-6.3Astra实现。
+-代码使用deepseek v4-1 flash实现，美术和动画使用GPT-6.3 Astra实现。
